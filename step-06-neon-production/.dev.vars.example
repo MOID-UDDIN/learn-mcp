@@ -1,0 +1,17 @@
+# Copy to .dev.vars for local development only. Never commit .dev.vars.
+BETTER_AUTH_SECRET=replace-with-a-random-32-byte-secret
+BETTER_AUTH_URL=http://localhost:8787
+
+# Neon connection string for the step-06-dev branch (connector role).
+# Used by wrangler dev via CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE.
+CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE=postgres://stockroom_connector:password@ep-example-dev.aws.neon.tech/neondb?sslmode=require
+
+# Neon connection string for the step-06-test branch (connector role).
+# Used exclusively by npm test.
+TEST_DATABASE_URL=postgres://stockroom_connector:password@ep-example-test.aws.neon.tech/neondb?sslmode=require
+
+# Neon owner connection strings — used only by db/migrate.js and db/seed.js.
+# Never used by the Worker. Never commit actual values.
+DEV_OWNER_DATABASE_URL=postgres://owner:password@ep-example-dev.aws.neon.tech/neondb?sslmode=require
+TEST_OWNER_DATABASE_URL=postgres://owner:password@ep-example-test.aws.neon.tech/neondb?sslmode=require
+PROD_OWNER_DATABASE_URL=postgres://owner:password@ep-example-prod.aws.neon.tech/neondb?sslmode=require
