@@ -1,0 +1,50 @@
+-- Migration 0005: Documentation migration — 2NF and 3NF separation record
+--
+-- Background
+-- ──────────
+-- The Step 05 README requires separate migration files for each normal form:
+-- 1NF (migration 0003), 2NF (this migration), and 3NF (a further migration).
+-- Migration 0004 combined 2NF and 3NF normalization in a single file.
+--
+-- Since migration 0004 has already been applied to all Neon branches (dev,
+-- test, and deployment), and previously applied migrations must never be
+-- rewritten (book lesson 19.6: numbered migrations, applied once and in
+-- order), this migration serves as the honest documentation record.
+--
+-- What 2NF removed (implemented in 0004)
+-- ───────────────────────────────────────
+-- In sales.flat_1nf, the composite key is (org_id, order_id, product_id).
+-- Second Normal Form requires every non-key column to depend on the WHOLE key.
+-- Partial dependencies that were removed:
+--
+--   order_id  → order_date, customer_id
+--   (These depend only on order_id, not on which product was ordered.)
+--   → Extracted into sales.orders (created in migration 0004).
+--
+--   customer_id → customer_name, customer_email, customer_city
+--   (These depend only on customer_id, not on the order or product.)
+--   → Extracted into sales.customers (created in migration 0004).
+--
+--   product_id → product_name, product_category, unit_price (catalog)
+--   (These depend only on product_id, not on which order it appears in.)
+--   → Extracted into sales.products (created in migration 0004).
+--
+-- What 3NF removed (implemented in 0004)
+-- ───────────────────────────────────────
+-- In a products table, product_id → category_id → category_name is a
+-- transitive dependency. category_name depends on category_id, not directly
+-- on product_id. Removed by:
+--   → Extracting sales.categories (created in migration 0004).
+--   → products.category_id references categories(org_id, category_id).
+--
+-- Residual table: sales.order_items
+-- ──────────────────────────────────
+-- (org_id, order_id, product_id) → quantity, unit_price
+-- quantity and unit_price depend on the whole composite key — a specific
+-- product on a specific order. This is 3NF-compliant.
+-- unit_price is a deliberate "copy on purpose": the sale price at the time
+-- of the order, preserved independently of products.current_price.
+--
+-- This migration contains no DDL statements. It applies successfully as a
+-- no-op and is recorded in schema_migrations to close the documentation gap.
+SELECT 1 AS normalization_documentation_migration;

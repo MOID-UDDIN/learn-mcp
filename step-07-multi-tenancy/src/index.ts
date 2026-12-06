@@ -1,0 +1,1712 @@
+import { AsyncLocalStorage } from "node:async_hooks";
+import { requireMcpAuth } from "@better-auth/mcp";
+import {
+  McpServer,
+} from "@modelcontextprotocol/server";
+import { createMcpHandler } from "agents/mcp/server";
+import { z } from "zod";
+import {
+  type AuthFactoryOptions,
+  createAuth,
+  getCanonicalMcpResource,
+  isAdminRole,
+  verifyUserOrgMembership,
+} from "./auth";
+import { handleAuthUiRequest } from "./auth-ui";
+import { forTenantContext, resolveTenantRouting, withDb } from "./db";
+import { type TenantContext, type TenantTier, tenantKey } from "./tenant";
+
+// ---------------------------------------------------------------------------
+// Shared Zod schemas
+// ---------------------------------------------------------------------------
+
+const ListCompanyMembersInputSchema = z.object({
+  limit: z
+    .number()
+    .int()
+    .min(1, "Limit must be at least 1.")
+    .max(100, "Limit must be 100 or fewer.")
+    .default(50)
+    .describe("Maximum number of company members to return (1 to 100, default 50)."),
+  offset: z
+    .number()
+    .int()
+    .min(0, "Offset must be 0 or greater.")
+    .default(0)
+    .describe("Pagination offset (0 or greater, default 0)."),
+});
+
+const CompanyMemberSchema = z.object({
+  userId: z.string(),
+  name: z.string(),
+  email: z.string(),
+  role: z.string(),
+  joinedAt: z.string(),
+});
+
+const ListCompanyMembersOutputSchema = z.object({
+  organizationId: z.string(),
+  members: z.array(CompanyMemberSchema),
+  count: z.number().int().min(0),
+  hasMore: z.boolean(),
+});
+
+const BusinessQuestionEnum = z.enum([
+  "monthly_revenue",
+  "top_products",
+  "best_customers",
+  "revenue_by_category",
+  "order_count_by_month",
+  "average_order_value",
+  "sales_by_city",
+  "total_revenue",
+  "repeat_customers",
+  "total_units_sold",
+]);
+type BusinessQuestion = z.infer<typeof BusinessQuestionEnum>;
+
+const AnswerBusinessQuestionInputSchema = z.object({
+  question: BusinessQuestionEnum.describe(
+    "Named business question answered with a fixed, pre-approved SQL query. " +
+    "Options: monthly_revenue, top_products, best_customers, revenue_by_category, " +
+    "order_count_by_month, average_order_value, sales_by_city, total_revenue, " +
+    "repeat_customers, total_units_sold.",
+  ),
+  limit: z
+    .number()
+    .int()
+    .min(1)
+    .max(100)
+    .default(10)
+    .describe("Maximum number of rows to return for ranked results (1–100, default 10)."),
+  date_from: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/, "date_from must be YYYY-MM-DD")
+    .optional()
+    .describe("Optional inclusive start date filter (YYYY-MM-DD)."),
+  date_to: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/, "date_to must be YYYY-MM-DD")
+    .optional()
+    .describe("Optional inclusive end date filter (YYYY-MM-DD)."),
+});
+
+const AnswerBusinessQuestionOutputSchema = z.object({
+  question: BusinessQuestionEnum,
+  rows: z.array(z.record(z.string(), z.unknown())),
+  count: z.number().int().min(0),
+  date_from: z.string().optional(),
+  date_to: z.string().optional(),
+  note: z.string().optional(),
+});
+
+const DescribeSchemaOutputSchema = z.object({
+  tables: z.array(
+    z.object({
+      name: z.string(),
+      description: z.string(),
+      columns: z.array(z.object({
+        name: z.string(),
+        type: z.string(),
+        nullable: z.boolean(),
+        note: z.string().optional(),
+      })),
+      primaryKey: z.array(z.string()),
+      foreignKeys: z.array(z.object({
+        columns: z.array(z.string()),
+        referencesTable: z.string(),
+        referencesColumns: z.array(z.string()),
+      })),
+    }),
+  ),
+  relationships: z.array(z.string()),
+  normalization_notes: z.string(),
+});
+
+const CompareDesignsInputSchema = z.object({
+  question: BusinessQuestionEnum.describe(
+    "Named question to run against both the flat staging table and the normalized tables.",
+  ),
+});
+
+const CompareDesignsOutputSchema = z.object({
+  question: BusinessQuestionEnum,
+  flat_result: z.object({
+    rows: z.array(z.record(z.string(), z.unknown())),
+    row_count: z.number().int(),
+    anomalies: z.array(z.string()),
+  }),
+  normalized_result: z.object({
+    rows: z.array(z.record(z.string(), z.unknown())),
+    row_count: z.number().int(),
+  }),
+  revenue_delta_note: z.string(),
+  summary: z.string(),
+});
+
+// ---------------------------------------------------------------------------
+// New step-06 schemas
+// ---------------------------------------------------------------------------
+
+const ListOrdersInputSchema = z.object({
+  date_from: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/, "date_from must be YYYY-MM-DD")
+    .optional()
+    .describe("Inclusive start date filter (YYYY-MM-DD)."),
+  date_to: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/, "date_to must be YYYY-MM-DD")
+    .optional()
+    .describe("Inclusive end date filter (YYYY-MM-DD)."),
+  customer_id: z
+    .string()
+    .max(64)
+    .optional()
+    .describe("Filter by customer ID (exact match)."),
+  product_id: z
+    .string()
+    .max(64)
+    .optional()
+    .describe("Filter by product ID: returns orders containing this product."),
+  limit: z
+    .number()
+    .int()
+    .min(1)
+    .max(100)
+    .default(25)
+    .describe("Page size (1–100, default 25)."),
+  cursor: z
+    .string()
+    .max(200)
+    .optional()
+    .describe("Pagination cursor from a previous list_orders response."),
+});
+
+const OrderSummarySchema = z.object({
+  order_id: z.string(),
+  customer_id: z.string(),
+  customer_name: z.string(),
+  order_date: z.string(),
+  item_count: z.number().int(),
+  order_total: z.string(),
+});
+
+const ListOrdersOutputSchema = z.object({
+  orders: z.array(OrderSummarySchema),
+  count: z.number().int(),
+  has_more: z.boolean(),
+  next_cursor: z.string().optional(),
+  filters_applied: z.record(z.string(), z.unknown()),
+});
+
+const GetSalesSummaryInputSchema = z.object({
+  group_by: z
+    .enum(["month", "product", "customer"])
+    .describe("Dimension to group totals by."),
+  date_from: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/, "date_from must be YYYY-MM-DD")
+    .optional()
+    .describe("Optional inclusive start date (YYYY-MM-DD)."),
+  date_to: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/, "date_to must be YYYY-MM-DD")
+    .optional()
+    .describe("Optional inclusive end date (YYYY-MM-DD)."),
+  limit: z
+    .number()
+    .int()
+    .min(1)
+    .max(50)
+    .default(10)
+    .describe("Maximum rows returned (1–50, default 10)."),
+});
+
+const GetSalesSummaryOutputSchema = z.object({
+  group_by: z.enum(["month", "product", "customer"]),
+  rows: z.array(z.record(z.string(), z.unknown())),
+  count: z.number().int(),
+  date_from: z.string().optional(),
+  date_to: z.string().optional(),
+  total_revenue: z.string().optional(),
+});
+
+const OrderItemInputSchema = z.object({
+  product_id: z
+    .string()
+    .min(1)
+    .max(64)
+    .describe("Product ID (must belong to the caller's company)."),
+  quantity: z
+    .number()
+    .int()
+    .min(1, "Quantity must be at least 1.")
+    .max(10000, "Quantity must be 10000 or fewer.")
+    .describe("Number of units to order."),
+});
+
+const CreateOrderInputSchema = z.object({
+  customer_id: z
+    .string()
+    .min(1)
+    .max(64)
+    .describe("Customer ID (must belong to the caller's company)."),
+  order_date: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/, "order_date must be YYYY-MM-DD")
+    .describe("Order date (YYYY-MM-DD)."),
+  items: z
+    .array(OrderItemInputSchema)
+    .min(1, "At least one order item is required.")
+    .max(50, "Maximum 50 items per order.")
+    .describe("Order line items. Each product must belong to the caller's company."),
+});
+
+const CreateOrderOutputSchema = z.object({
+  order_id: z.string(),
+  customer_id: z.string(),
+  order_date: z.string(),
+  item_count: z.number().int(),
+  total: z.string(),
+  items: z.array(z.object({
+    product_id: z.string(),
+    product_name: z.string(),
+    quantity: z.number().int(),
+    unit_price: z.string(),
+    line_total: z.string(),
+  })),
+});
+
+// ---------------------------------------------------------------------------
+// Request-scoped context
+// ---------------------------------------------------------------------------
+
+export interface RequestAuthContext {
+  userId: string;
+  orgId: string;
+  role: string;
+  tier: TenantTier;
+  databaseBindingName: "HYPERDRIVE" | "HYPERDRIVE_ENTERPRISE";
+  scopes: ReadonlySet<string>;
+}
+
+interface RequestStore {
+  env: Env;
+  auth: RequestAuthContext;
+}
+
+const requestStorage = new AsyncLocalStorage<RequestStore>();
+
+function getRequestStore(): RequestStore {
+  const store = requestStorage.getStore();
+  if (!store) {
+    throw new Error("Request context is unavailable outside an active authenticated request.");
+  }
+  return store;
+}
+
+function getRequestAuthDb(): D1Database {
+  return getRequestStore().env.AUTH_DB;
+}
+
+export function getRequestAuth(): RequestAuthContext {
+  const auth = getRequestStore().auth;
+  if (!auth.userId || !auth.orgId) {
+    throw new Error("Verified userId and orgId are required.");
+  }
+  return auth;
+}
+
+export function getTenantContext(): TenantContext {
+  return getRequestAuth();
+}
+
+function insufficientScopeMeta(requiredScope: string) {
+  const resource = getCanonicalMcpResource(getRequestStore().env.BETTER_AUTH_URL);
+  const metadataUrl = new URL("/.well-known/oauth-protected-resource/mcp", resource).href;
+  return {
+    "mcp/www_authenticate": [
+      `Bearer resource_metadata="${metadataUrl}", error="insufficient_scope", error_description="Additional OAuth permission required", scope="sales:read ${requiredScope}"`,
+    ],
+  };
+}
+
+function readErrorResult(action: string) {
+  return {
+    isError: true as const,
+    content: [{
+      type: "text" as const,
+      text: `Unable to ${action} right now due to a temporary error. This read operation is idempotent; you may safely try again.`,
+    }],
+  };
+}
+
+function writeErrorResult(action: string) {
+  return {
+    isError: true as const,
+    content: [{
+      type: "text" as const,
+      text: `Unable to ${action}. The operation was not completed. No data was modified.`,
+    }],
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Fixed SQL queries for answer_business_question
+// ---------------------------------------------------------------------------
+
+function buildQuery(
+  question: BusinessQuestion,
+  orgId: string,
+  limit: number,
+  dateFrom: string | undefined,
+  dateTo: string | undefined,
+): { text: string; values: unknown[] } {
+  const makeDateFilter = (alias: string, offset: number) => {
+    const parts: string[] = [];
+    if (dateFrom) parts.push(`${alias}.order_date >= $${offset}`);
+    if (dateTo)   parts.push(`${alias}.order_date <= $${offset + (dateFrom ? 1 : 0)}`);
+    return parts.length ? " AND " + parts.join(" AND ") : "";
+  };
+  const dateValues: unknown[] = [];
+  if (dateFrom) dateValues.push(dateFrom);
+  if (dateTo)   dateValues.push(dateTo);
+
+  switch (question) {
+    case "monthly_revenue":
+      return {
+        text: `
+          SELECT
+            TO_CHAR(o.order_date, 'YYYY-MM') AS month,
+            SUM(oi.unit_price * oi.quantity)::numeric(14,2) AS revenue,
+            COUNT(DISTINCT o.order_id) AS orders,
+            COUNT(oi.product_id) AS line_items
+          FROM sales.orders o
+          JOIN sales.order_items oi
+            ON oi.org_id = o.org_id AND oi.order_id = o.order_id
+          WHERE o.org_id = $1${makeDateFilter("o", 3)}
+          GROUP BY TO_CHAR(o.order_date, 'YYYY-MM')
+          ORDER BY month DESC
+          LIMIT $2`,
+        values: [orgId, limit, ...dateValues],
+      };
+    case "top_products":
+      return {
+        text: `
+          SELECT
+            p.product_id,
+            p.name AS product_name,
+            c.name AS category,
+            SUM(oi.unit_price * oi.quantity)::numeric(14,2) AS revenue,
+            SUM(oi.quantity) AS units_sold
+          FROM sales.order_items oi
+          JOIN sales.orders o
+            ON o.org_id = oi.org_id AND o.order_id = oi.order_id
+          JOIN sales.products p
+            ON p.org_id = oi.org_id AND p.product_id = oi.product_id
+          JOIN sales.categories c
+            ON c.org_id = p.org_id AND c.category_id = p.category_id
+          WHERE oi.org_id = $1${makeDateFilter("o", 3)}
+          GROUP BY p.product_id, p.name, c.name
+          ORDER BY revenue DESC
+          LIMIT $2`,
+        values: [orgId, limit, ...dateValues],
+      };
+    case "best_customers":
+      return {
+        text: `
+          SELECT
+            cu.customer_id,
+            cu.name AS customer_name,
+            cu.city,
+            SUM(oi.unit_price * oi.quantity)::numeric(14,2) AS total_spent,
+            COUNT(DISTINCT o.order_id) AS order_count
+          FROM sales.customers cu
+          JOIN sales.orders o
+            ON o.org_id = cu.org_id AND o.customer_id = cu.customer_id
+          JOIN sales.order_items oi
+            ON oi.org_id = o.org_id AND oi.order_id = o.order_id
+          WHERE cu.org_id = $1${makeDateFilter("o", 3)}
+          GROUP BY cu.customer_id, cu.name, cu.city
+          ORDER BY total_spent DESC
+          LIMIT $2`,
+        values: [orgId, limit, ...dateValues],
+      };
+    case "revenue_by_category":
+      return {
+        text: `
+          SELECT
+            c.name AS category,
+            SUM(oi.unit_price * oi.quantity)::numeric(14,2) AS revenue,
+            COUNT(DISTINCT oi.product_id) AS products,
+            SUM(oi.quantity) AS units_sold
+          FROM sales.order_items oi
+          JOIN sales.orders o
+            ON o.org_id = oi.org_id AND o.order_id = oi.order_id
+          JOIN sales.products p
+            ON p.org_id = oi.org_id AND p.product_id = oi.product_id
+          JOIN sales.categories c
+            ON c.org_id = p.org_id AND c.category_id = p.category_id
+          WHERE oi.org_id = $1${makeDateFilter("o", 3)}
+          GROUP BY c.name
+          ORDER BY revenue DESC
+          LIMIT $2`,
+        values: [orgId, limit, ...dateValues],
+      };
+    case "order_count_by_month":
+      return {
+        text: `
+          SELECT
+            TO_CHAR(order_date, 'YYYY-MM') AS month,
+            COUNT(order_id) AS order_count
+          FROM sales.orders
+          WHERE org_id = $1${makeDateFilter("sales.orders", 3)}
+          GROUP BY TO_CHAR(order_date, 'YYYY-MM')
+          ORDER BY month DESC
+          LIMIT $2`,
+        values: [orgId, limit, ...dateValues],
+      };
+    case "average_order_value":
+      return {
+        text: `
+          SELECT
+            TO_CHAR(o.order_date, 'YYYY-MM') AS month,
+            COUNT(DISTINCT o.order_id) AS orders,
+            SUM(oi.unit_price * oi.quantity)::numeric(14,2) AS total_revenue,
+            (SUM(oi.unit_price * oi.quantity) /
+             NULLIF(COUNT(DISTINCT o.order_id), 0))::numeric(14,2) AS avg_order_value
+          FROM sales.orders o
+          JOIN sales.order_items oi
+            ON oi.org_id = o.org_id AND oi.order_id = o.order_id
+          WHERE o.org_id = $1${makeDateFilter("o", 3)}
+          GROUP BY TO_CHAR(o.order_date, 'YYYY-MM')
+          ORDER BY month DESC
+          LIMIT $2`,
+        values: [orgId, limit, ...dateValues],
+      };
+    case "sales_by_city":
+      return {
+        text: `
+          SELECT
+            cu.city,
+            COUNT(DISTINCT o.order_id) AS orders,
+            COUNT(DISTINCT cu.customer_id) AS customers,
+            SUM(oi.unit_price * oi.quantity)::numeric(14,2) AS revenue
+          FROM sales.customers cu
+          JOIN sales.orders o
+            ON o.org_id = cu.org_id AND o.customer_id = cu.customer_id
+          JOIN sales.order_items oi
+            ON oi.org_id = o.org_id AND oi.order_id = o.order_id
+          WHERE cu.org_id = $1${makeDateFilter("o", 3)}
+          GROUP BY cu.city
+          ORDER BY revenue DESC
+          LIMIT $2`,
+        values: [orgId, limit, ...dateValues],
+      };
+    case "total_revenue":
+      return {
+        text: `
+          SELECT
+            SUM(oi.unit_price * oi.quantity)::numeric(14,2) AS total_revenue,
+            COUNT(DISTINCT o.order_id) AS total_orders,
+            COUNT(oi.product_id) AS total_line_items,
+            MIN(o.order_date)::text AS earliest_order,
+            MAX(o.order_date)::text AS latest_order
+          FROM sales.orders o
+          JOIN sales.order_items oi
+            ON oi.org_id = o.org_id AND oi.order_id = o.order_id
+          WHERE o.org_id = $1${makeDateFilter("o", 2)}`,
+        values: [orgId, ...dateValues],
+      };
+    case "repeat_customers":
+      return {
+        text: `
+          SELECT
+            cu.customer_id,
+            cu.name AS customer_name,
+            cu.city,
+            COUNT(DISTINCT o.order_id) AS order_count,
+            SUM(oi.unit_price * oi.quantity)::numeric(14,2) AS total_spent
+          FROM sales.customers cu
+          JOIN sales.orders o
+            ON o.org_id = cu.org_id AND o.customer_id = cu.customer_id
+          JOIN sales.order_items oi
+            ON oi.org_id = o.org_id AND oi.order_id = o.order_id
+          WHERE cu.org_id = $1${makeDateFilter("o", 3)}
+          GROUP BY cu.customer_id, cu.name, cu.city
+          HAVING COUNT(DISTINCT o.order_id) > 1
+          ORDER BY order_count DESC, total_spent DESC
+          LIMIT $2`,
+        values: [orgId, limit, ...dateValues],
+      };
+    case "total_units_sold":
+      return {
+        text: `
+          SELECT
+            p.product_id,
+            p.name AS product_name,
+            c.name AS category,
+            SUM(oi.quantity) AS units_sold,
+            SUM(oi.unit_price * oi.quantity)::numeric(14,2) AS revenue
+          FROM sales.order_items oi
+          JOIN sales.orders o
+            ON o.org_id = oi.org_id AND o.order_id = oi.order_id
+          JOIN sales.products p
+            ON p.org_id = oi.org_id AND p.product_id = oi.product_id
+          JOIN sales.categories c
+            ON c.org_id = p.org_id AND c.category_id = p.category_id
+          WHERE oi.org_id = $1${makeDateFilter("o", 3)}
+          GROUP BY p.product_id, p.name, c.name
+          ORDER BY units_sold DESC
+          LIMIT $2`,
+        values: [orgId, limit, ...dateValues],
+      };
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Flat-design queries for compare_designs
+// ---------------------------------------------------------------------------
+
+function buildFlatQuery(
+  question: BusinessQuestion,
+  orgId: string,
+): { text: string; values: unknown[] } {
+  switch (question) {
+    case "monthly_revenue":
+      return { text: `SELECT TO_CHAR(order_date,'YYYY-MM') AS month, SUM(line_total)::numeric(14,2) AS revenue FROM staging.flat_sales WHERE org_id=$1 GROUP BY TO_CHAR(order_date,'YYYY-MM') ORDER BY month DESC LIMIT 12`, values: [orgId] };
+    case "top_products":
+      return { text: `SELECT product_id, product_name, SUM(line_total)::numeric(14,2) AS revenue FROM staging.flat_sales WHERE org_id=$1 AND product_id NOT LIKE '%,%' GROUP BY product_id, product_name ORDER BY revenue DESC LIMIT 10`, values: [orgId] };
+    case "best_customers":
+      return { text: `SELECT customer_id, customer_name, COUNT(DISTINCT customer_city) AS city_spellings, SUM(line_total)::numeric(14,2) AS total_spent FROM staging.flat_sales WHERE org_id=$1 GROUP BY customer_id, customer_name ORDER BY total_spent DESC LIMIT 10`, values: [orgId] };
+    case "revenue_by_category":
+      return { text: `SELECT product_category AS category, SUM(line_total)::numeric(14,2) AS revenue FROM staging.flat_sales WHERE org_id=$1 AND product_id NOT LIKE '%,%' GROUP BY product_category ORDER BY revenue DESC`, values: [orgId] };
+    case "order_count_by_month":
+      return { text: `SELECT TO_CHAR(order_date,'YYYY-MM') AS month, COUNT(DISTINCT order_id) AS order_count FROM staging.flat_sales WHERE org_id=$1 GROUP BY TO_CHAR(order_date,'YYYY-MM') ORDER BY month DESC LIMIT 12`, values: [orgId] };
+    case "average_order_value":
+      return { text: `SELECT TO_CHAR(order_date,'YYYY-MM') AS month, COUNT(DISTINCT order_id) AS orders, (SUM(line_total)/NULLIF(COUNT(DISTINCT order_id),0))::numeric(14,2) AS avg_order_value FROM staging.flat_sales WHERE org_id=$1 GROUP BY TO_CHAR(order_date,'YYYY-MM') ORDER BY month DESC LIMIT 12`, values: [orgId] };
+    case "sales_by_city":
+      return { text: `SELECT customer_city AS city, COUNT(DISTINCT order_id) AS orders, SUM(line_total)::numeric(14,2) AS revenue FROM staging.flat_sales WHERE org_id=$1 GROUP BY customer_city ORDER BY revenue DESC`, values: [orgId] };
+    case "total_revenue":
+      return { text: `SELECT SUM(line_total)::numeric(14,2) AS total_revenue, COUNT(DISTINCT order_id) AS total_orders, MIN(order_date)::text AS earliest_order, MAX(order_date)::text AS latest_order FROM staging.flat_sales WHERE org_id=$1`, values: [orgId] };
+    case "repeat_customers":
+      return { text: `SELECT customer_id, customer_name, COUNT(DISTINCT order_id) AS order_count, SUM(line_total)::numeric(14,2) AS total_spent FROM staging.flat_sales WHERE org_id=$1 GROUP BY customer_id, customer_name HAVING COUNT(DISTINCT order_id) > 1 ORDER BY order_count DESC LIMIT 10`, values: [orgId] };
+    case "total_units_sold":
+      return { text: `SELECT product_id, product_name, SUM(quantity) AS units_sold FROM staging.flat_sales WHERE org_id=$1 AND product_id NOT LIKE '%,%' GROUP BY product_id, product_name ORDER BY units_sold DESC LIMIT 10`, values: [orgId] };
+  }
+}
+
+function flatAnomalies(question: BusinessQuestion): string[] {
+  const cityNote =
+    "UPDATE anomaly: customer_city is repeated on every order line. " +
+    "CUST-01 (Karachi Traders) appears with 3 different city spellings " +
+    "('Karachi', 'Karāchi', 'Karachi, Sindh'), so this city-level query " +
+    "over-counts distinct cities and splits revenue across the variants.";
+  const multiProductNote =
+    "INSERT/1NF anomaly: 2 rows contain comma-separated product_id values. " +
+    "These rows are excluded, so their revenue is missing from the flat total (delta: −586.40).";
+  const deleteNote =
+    "DELETE anomaly: PROD-09 appears in only one order (ORD-045). " +
+    "Cancelling that order would delete the only record of this product.";
+
+  switch (question) {
+    case "sales_by_city":
+    case "best_customers":
+      return [cityNote, multiProductNote, deleteNote];
+    case "top_products":
+    case "revenue_by_category":
+    case "total_units_sold":
+      return [multiProductNote, deleteNote];
+    case "total_revenue":
+      return [multiProductNote, cityNote, deleteNote];
+    default:
+      return [multiProductNote, deleteNote];
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Static schema description
+// ---------------------------------------------------------------------------
+
+const SCHEMA_DESCRIPTION = {
+  tables: [
+    {
+      name: "sales.categories",
+      description: "One row per product category. Extracted in 3NF to remove the transitive dependency product_id → category_id → category_name.",
+      columns: [
+        { name: "org_id", type: "TEXT", nullable: false, note: "Tenant identifier. Part of every primary key." },
+        { name: "category_id", type: "TEXT", nullable: false, note: "Slugified category name (e.g. 'grains', 'oils')." },
+        { name: "name", type: "TEXT", nullable: false },
+      ],
+      primaryKey: ["org_id", "category_id"],
+      foreignKeys: [],
+    },
+    {
+      name: "sales.products",
+      description: "One row per product. current_price is the present catalog price; the sale price at the time of an order is stored on order_items.",
+      columns: [
+        { name: "org_id", type: "TEXT", nullable: false },
+        { name: "product_id", type: "TEXT", nullable: false },
+        { name: "category_id", type: "TEXT", nullable: false },
+        { name: "name", type: "TEXT", nullable: false },
+        { name: "current_price", type: "NUMERIC(10,2)", nullable: false, note: "Current catalog price. May differ from historical sale prices." },
+      ],
+      primaryKey: ["org_id", "product_id"],
+      foreignKeys: [{ columns: ["org_id", "category_id"], referencesTable: "sales.categories", referencesColumns: ["org_id", "category_id"] }],
+    },
+    {
+      name: "sales.customers",
+      description: "One row per customer. City resolved by majority spelling.",
+      columns: [
+        { name: "org_id", type: "TEXT", nullable: false },
+        { name: "customer_id", type: "TEXT", nullable: false },
+        { name: "name", type: "TEXT", nullable: false },
+        { name: "email", type: "TEXT", nullable: false },
+        { name: "city", type: "TEXT", nullable: false },
+      ],
+      primaryKey: ["org_id", "customer_id"],
+      foreignKeys: [],
+    },
+    {
+      name: "sales.orders",
+      description: "One row per order header.",
+      columns: [
+        { name: "org_id", type: "TEXT", nullable: false },
+        { name: "order_id", type: "TEXT", nullable: false },
+        { name: "customer_id", type: "TEXT", nullable: false },
+        { name: "order_date", type: "DATE", nullable: false },
+      ],
+      primaryKey: ["org_id", "order_id"],
+      foreignKeys: [{ columns: ["org_id", "customer_id"], referencesTable: "sales.customers", referencesColumns: ["org_id", "customer_id"] }],
+    },
+    {
+      name: "sales.order_items",
+      description: "One row per order line. unit_price is the SALE price at the time of the order — preserved independently of catalog changes.",
+      columns: [
+        { name: "org_id", type: "TEXT", nullable: false },
+        { name: "order_id", type: "TEXT", nullable: false },
+        { name: "product_id", type: "TEXT", nullable: false },
+        { name: "quantity", type: "INTEGER", nullable: false, note: "CHECK quantity > 0" },
+        { name: "unit_price", type: "NUMERIC(10,2)", nullable: false, note: "Sale price at time of order. CHECK unit_price > 0." },
+      ],
+      primaryKey: ["org_id", "order_id", "product_id"],
+      foreignKeys: [
+        { columns: ["org_id", "order_id"], referencesTable: "sales.orders", referencesColumns: ["org_id", "order_id"] },
+        { columns: ["org_id", "product_id"], referencesTable: "sales.products", referencesColumns: ["org_id", "product_id"] },
+      ],
+    },
+  ],
+  relationships: [
+    "categories ──< products      (one category has many products)",
+    "customers  ──< orders        (one customer places many orders)",
+    "orders     ──< order_items   (one order has many line items)",
+    "products   ──< order_items   (one product appears on many order lines)",
+  ],
+  normalization_notes:
+    "The schema is in Third Normal Form (3NF). " +
+    "1NF: every cell holds one atomic value. " +
+    "2NF: every non-key column depends on the whole primary key. " +
+    "3NF: no transitive dependencies. " +
+    "Exception: order_items.unit_price breaks 3NF deliberately; it stores the historical sale price so revenue history is never altered by catalog price changes.",
+};
+
+// ---------------------------------------------------------------------------
+// MCP server factory
+// ---------------------------------------------------------------------------
+
+function createServer(): McpServer {
+  const store = getRequestStore();
+  const authDb = store.env.AUTH_DB;
+  const auth = getTenantContext();
+
+  const server = new McpServer({
+    name: "learn-mcp-step-07",
+    version: "0.1.0",
+  });
+
+  // ── list_company_members ──────────────────────────────────────────────────
+
+  server.registerTool(
+    "list_company_members",
+    {
+      description:
+        "List members of the caller's verified Stockroom company (admin or owner role required). Returns each member's user ID, name, email, role, and join timestamp.",
+      inputSchema: ListCompanyMembersInputSchema,
+      outputSchema: ListCompanyMembersOutputSchema,
+      _meta: { securitySchemes: [{ type: "oauth2", scopes: ["sales:read", "members:read"] }] },
+      annotations: { title: "List Company Members", readOnlyHint: true, destructiveHint: false, idempotentHint: true },
+    },
+    async ({ limit, offset }) => {
+      const liveAuth = getRequestAuth();
+      if (!isAdminRole(liveAuth.role)) {
+        return { isError: true, content: [{ type: "text", text: "Forbidden (403): Only company admins or owners may call list_company_members." }] };
+      }
+      if (!liveAuth.scopes.has("members:read")) {
+        return { isError: true, _meta: insufficientScopeMeta("members:read"), content: [{ type: "text", text: "Forbidden (insufficient_scope): missing required 'members:read' scope." }] };
+      }
+      try {
+        const rows = await authDb
+          .prepare(
+            `SELECT m.userId, u.name, u.email, m.role, m.createdAt AS joinedAt
+             FROM member m
+             JOIN user u ON u.id = m.userId
+             WHERE m.organizationId = ?
+             ORDER BY m.createdAt ASC
+             LIMIT ? OFFSET ?`,
+          )
+          .bind(liveAuth.orgId, limit + 1, offset)
+          .all<{ userId: string; name: string; email: string; role: string; joinedAt: string }>();
+        const hasMore = rows.results.length > limit;
+        const members = hasMore ? rows.results.slice(0, limit) : rows.results;
+        const payload = { organizationId: liveAuth.orgId, members, count: members.length, hasMore };
+        return {
+          content: [{ type: "text", text: JSON.stringify(payload) }],
+          structuredContent: payload,
+        };
+      } catch {
+        return readErrorResult("list company members");
+      }
+    },
+  );
+
+  // ── describe_schema ───────────────────────────────────────────────────────
+
+  server.registerTool(
+    "describe_schema",
+    {
+      description:
+        "Return the Stockroom sales database schema for the caller's company: tables, columns, primary keys, foreign keys, and relationships. " +
+        "Call this first to understand the data model before answering business questions.",
+      inputSchema: z.object({}),
+      outputSchema: DescribeSchemaOutputSchema,
+      _meta: { securitySchemes: [{ type: "oauth2", scopes: ["sales:read"] }] },
+      annotations: { title: "Describe Sales Schema", readOnlyHint: true, destructiveHint: false, idempotentHint: true },
+    },
+    async () => {
+      if (!auth.scopes.has("sales:read")) {
+        return { isError: true, _meta: insufficientScopeMeta("sales:read"), content: [{ type: "text", text: "Forbidden (insufficient_scope): missing required 'sales:read' scope." }] };
+      }
+      return {
+        content: [{ type: "text", text: JSON.stringify(SCHEMA_DESCRIPTION) }],
+        structuredContent: SCHEMA_DESCRIPTION,
+      };
+    },
+  );
+
+  // ── answer_business_question ──────────────────────────────────────────────
+
+  server.registerTool(
+    "answer_business_question",
+    {
+      description:
+        "Answer one of ten named business questions about Stockroom sales data for the caller's company, " +
+        "using a fixed, reviewed, parameterized SQL query. Never accepts or executes SQL written by the model. " +
+        "Questions: monthly_revenue, top_products, best_customers, revenue_by_category, order_count_by_month, " +
+        "average_order_value, sales_by_city, total_revenue, repeat_customers, total_units_sold. " +
+        "Optionally filter by date_from and date_to (YYYY-MM-DD).",
+      inputSchema: AnswerBusinessQuestionInputSchema,
+      outputSchema: AnswerBusinessQuestionOutputSchema,
+      _meta: { securitySchemes: [{ type: "oauth2", scopes: ["sales:read"] }] },
+      annotations: { title: "Answer Business Question", readOnlyHint: true, destructiveHint: false, idempotentHint: true },
+    },
+    async ({ question, limit, date_from, date_to }) => {
+      if (!auth.scopes.has("sales:read")) {
+        return { isError: true, _meta: insufficientScopeMeta("sales:read"), content: [{ type: "text", text: "Forbidden (insufficient_scope): missing required 'sales:read' scope." }] };
+      }
+      try {
+        const { text, values } = buildQuery(question, auth.orgId, limit, date_from, date_to);
+        const rows = await forTenantContext(getRequestStore().env, auth, (c) =>
+          c.query<Record<string, unknown>>(text, values as unknown[]).then(r => r.rows)
+        );
+        const payload = {
+          question,
+          rows,
+          count: rows.length,
+          date_from,
+          date_to,
+          note: rows.length === 0 ? "No data found for this question and filter combination." : undefined,
+        };
+        return {
+          content: [{ type: "text", text: JSON.stringify(payload) }],
+          structuredContent: payload,
+        };
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        console.error("[answer_business_question] error:", msg);
+        return readErrorResult(`answer the '${question}' question`);
+      }
+    },
+  );
+
+  // ── compare_designs ───────────────────────────────────────────────────────
+
+  server.registerTool(
+    "compare_designs",
+    {
+      description:
+        "Run the same named business question against both the flat staging table and the normalized 3NF tables. " +
+        "Shows how the flat design causes anomalies and how normalization fixes them.",
+      inputSchema: CompareDesignsInputSchema,
+      outputSchema: CompareDesignsOutputSchema,
+      _meta: { securitySchemes: [{ type: "oauth2", scopes: ["sales:read"] }] },
+      annotations: { title: "Compare Schema Designs", readOnlyHint: true, destructiveHint: false, idempotentHint: true },
+    },
+    async ({ question }) => {
+      if (!auth.scopes.has("sales:read")) {
+        return { isError: true, _meta: insufficientScopeMeta("sales:read"), content: [{ type: "text", text: "Forbidden (insufficient_scope): missing required 'sales:read' scope." }] };
+      }
+      try {
+        const flatQ = buildFlatQuery(question, auth.orgId);
+        const normQ = buildQuery(question, auth.orgId, 10, undefined, undefined);
+        const [flatRows, normRows] = await forTenantContext(getRequestStore().env, auth, async (c) => {
+          const f = await c.query<Record<string, unknown>>(flatQ.text, flatQ.values as unknown[]);
+          const n = await c.query<Record<string, unknown>>(normQ.text, normQ.values as unknown[]);
+          return [f.rows, n.rows] as const;
+        });
+        const anomalies = flatAnomalies(question);
+        const payload = {
+          question,
+          flat_result: { rows: flatRows, row_count: flatRows.length, anomalies },
+          normalized_result: { rows: normRows, row_count: normRows.length },
+          revenue_delta_note:
+            "The flat design stores only the first product's value for multi-product rows " +
+            "(ORD-019 and ORD-023). After splitting those rows in the normalized design, " +
+            "revenue is +586.40 higher (PROD-08: 17.20×12=206.40, PROD-05: 38.00×10=380.00).",
+          summary:
+            `Flat: ${flatRows.length} row(s); normalized: ${normRows.length} row(s). ` +
+            `The flat design has ${anomalies.length} documented anomaly/anomalies for this question.`,
+        };
+        return {
+          content: [{
+            type: "text",
+            text: JSON.stringify(payload),
+          }],
+          structuredContent: payload,
+        };
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        console.error("[compare_designs] error:", msg);
+        return readErrorResult(`compare designs for '${question}'`);
+      }
+    },
+  );
+
+  // ── list_orders ───────────────────────────────────────────────────────────
+
+  server.registerTool(
+    "list_orders",
+    {
+      description:
+        "Page through sales orders for the caller's company with optional filters. " +
+        "Returns a compact summary (order ID, customer, date, item count, total) with cursor pagination. " +
+        "Pass the returned next_cursor as the cursor parameter to fetch the next page.",
+      inputSchema: ListOrdersInputSchema,
+      outputSchema: ListOrdersOutputSchema,
+      _meta: { securitySchemes: [{ type: "oauth2", scopes: ["sales:read"] }] },
+      annotations: { title: "List Orders", readOnlyHint: true, destructiveHint: false, idempotentHint: true },
+    },
+    async ({ date_from, date_to, customer_id, product_id, limit, cursor }) => {
+      const liveAuth = getRequestAuth();
+      if (!liveAuth.scopes.has("sales:read")) {
+        return { isError: true, _meta: insufficientScopeMeta("sales:read"), content: [{ type: "text", text: "Forbidden (insufficient_scope): missing required 'sales:read' scope." }] };
+      }
+      try {
+        // Cursor is "YYYY-MM-DD|order_id" encoded as base64 for opacity
+        let cursorDate: string | null = null;
+        let cursorOrderId: string | null = null;
+        if (cursor) {
+          try {
+            const decoded = atob(cursor);
+            const sep = decoded.indexOf("|");
+            if (sep > 0) {
+              cursorDate = decoded.slice(0, sep);
+              cursorOrderId = decoded.slice(sep + 1);
+            }
+          } catch {
+            return { isError: true, content: [{ type: "text", text: "Invalid cursor format." }] };
+          }
+        }
+
+        const rows = await forTenantContext(getRequestStore().env, liveAuth, async (c) => {
+          const params: unknown[] = [liveAuth.orgId];
+          const conditions: string[] = ["o.org_id = $1"];
+
+          if (date_from) {
+            params.push(date_from);
+            conditions.push(`o.order_date >= $${params.length}`);
+          }
+          if (date_to) {
+            params.push(date_to);
+            conditions.push(`o.order_date <= $${params.length}`);
+          }
+          if (customer_id) {
+            params.push(customer_id);
+            conditions.push(`o.customer_id = $${params.length}`);
+          }
+          if (product_id) {
+            params.push(product_id);
+            // Subquery: orders containing this product (org_id already on order_items)
+            conditions.push(`o.order_id IN (SELECT order_id FROM sales.order_items WHERE org_id = $1 AND product_id = $${params.length})`);
+          }
+          if (cursorDate && cursorOrderId) {
+            params.push(cursorDate);
+            params.push(cursorOrderId);
+            // Keyset: (order_date ASC, order_id ASC) — same sort used below
+            conditions.push(`(o.order_date > $${params.length - 1} OR (o.order_date = $${params.length - 1} AND o.order_id > $${params.length}))`);
+          }
+
+          params.push(limit + 1);
+
+          const sql = `
+            SELECT
+              o.order_id,
+              o.customer_id,
+              cu.name AS customer_name,
+              o.order_date::text AS order_date,
+              COUNT(oi.product_id)::int AS item_count,
+              SUM(oi.unit_price * oi.quantity)::numeric(14,2) AS order_total
+            FROM sales.orders o
+            JOIN sales.customers cu
+              ON cu.org_id = o.org_id AND cu.customer_id = o.customer_id
+            JOIN sales.order_items oi
+              ON oi.org_id = o.org_id AND oi.order_id = o.order_id
+            WHERE ${conditions.join(" AND ")}
+            GROUP BY o.order_id, o.customer_id, cu.name, o.order_date
+            ORDER BY o.order_date ASC, o.order_id ASC
+            LIMIT $${params.length}
+          `;
+          const result = await c.query<{
+            order_id: string;
+            customer_id: string;
+            customer_name: string;
+            order_date: string;
+            item_count: number;
+            order_total: string;
+          }>(sql, params);
+          return result.rows;
+        });
+
+        const hasMore = rows.length > limit;
+        const page = hasMore ? rows.slice(0, limit) : rows;
+        const lastRow = page[page.length - 1];
+        const nextCursor = hasMore && lastRow
+          ? btoa(`${lastRow.order_date}|${lastRow.order_id}`)
+          : undefined;
+
+        const filters_applied: Record<string, unknown> = {};
+        if (date_from) filters_applied.date_from = date_from;
+        if (date_to) filters_applied.date_to = date_to;
+        if (customer_id) filters_applied.customer_id = customer_id;
+        if (product_id) filters_applied.product_id = product_id;
+
+        const payload: z.infer<typeof ListOrdersOutputSchema> = {
+          orders: page.map(r => ({
+            order_id: r.order_id,
+            customer_id: r.customer_id,
+            customer_name: r.customer_name,
+            order_date: r.order_date,
+            item_count: r.item_count,
+            order_total: String(r.order_total),
+          })),
+          count: page.length,
+          has_more: hasMore,
+          next_cursor: nextCursor,
+          filters_applied,
+        };
+        return {
+          content: [{ type: "text", text: JSON.stringify(payload) }],
+          structuredContent: payload,
+        };
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        console.error("[list_orders] error:", msg);
+        return readErrorResult("list orders");
+      }
+    },
+  );
+
+  // ── get_sales_summary ─────────────────────────────────────────────────────
+
+  server.registerTool(
+    "get_sales_summary",
+    {
+      description:
+        "Return a compact sales summary for the caller's company, grouped by month, product or customer. " +
+        "Optionally filter by date range. Returns up to 50 rows with a total revenue figure.",
+      inputSchema: GetSalesSummaryInputSchema,
+      outputSchema: GetSalesSummaryOutputSchema,
+      _meta: { securitySchemes: [{ type: "oauth2", scopes: ["sales:read"] }] },
+      annotations: { title: "Get Sales Summary", readOnlyHint: true, destructiveHint: false, idempotentHint: true },
+    },
+    async ({ group_by, date_from, date_to, limit }) => {
+      const liveAuth = getRequestAuth();
+      if (!liveAuth.scopes.has("sales:read")) {
+        return { isError: true, _meta: insufficientScopeMeta("sales:read"), content: [{ type: "text", text: "Forbidden (insufficient_scope): missing required 'sales:read' scope." }] };
+      }
+      try {
+        // Map group_by to the named question
+        const questionMap = {
+          month: "monthly_revenue" as const,
+          product: "top_products" as const,
+          customer: "best_customers" as const,
+        };
+        const question = questionMap[group_by];
+        const { text, values } = buildQuery(question, liveAuth.orgId, limit, date_from, date_to);
+
+        const rows = await forTenantContext(getRequestStore().env, liveAuth, (c) =>
+          c.query<Record<string, unknown>>(text, values as unknown[]).then(r => r.rows)
+        );
+
+        // Compute total revenue from the result rows
+        const totalRevenue = rows.reduce((sum, row) => {
+          const rev = Number(row.revenue ?? row.total_spent ?? 0);
+          return sum + (Number.isFinite(rev) ? rev : 0);
+        }, 0);
+
+        const payload: z.infer<typeof GetSalesSummaryOutputSchema> = {
+          group_by,
+          rows,
+          count: rows.length,
+          date_from,
+          date_to,
+          total_revenue: totalRevenue.toFixed(2),
+        };
+        return {
+          content: [{ type: "text", text: JSON.stringify(payload) }],
+          structuredContent: payload,
+        };
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        console.error("[get_sales_summary] error:", msg);
+        return readErrorResult("get sales summary");
+      }
+    },
+  );
+
+  // ── create_order ──────────────────────────────────────────────────────────
+
+  server.registerTool(
+    "create_order",
+    {
+      description:
+        "Create a new sales order for the caller's company. " +
+        "Verifies the customer and all products belong to the caller's company, then inserts the order header " +
+        "and all order items in a single transaction. Copies current product prices into the historical unit_price. " +
+        "Rolls back the entire order if any item fails. Requires sales:write scope.",
+      inputSchema: CreateOrderInputSchema,
+      outputSchema: CreateOrderOutputSchema,
+      _meta: { securitySchemes: [{ type: "oauth2", scopes: ["sales:write"] }] },
+      annotations: {
+        title: "Create Order",
+        readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: false,
+      },
+    },
+    async ({ customer_id, order_date, items }) => {
+      const liveAuth = getRequestAuth();
+      if (!liveAuth.scopes.has("sales:write")) {
+        return { isError: true, _meta: insufficientScopeMeta("sales:write"), content: [{ type: "text", text: "Forbidden (insufficient_scope): missing required 'sales:write' scope." }] };
+      }
+
+      try {
+        // Deduplicate product IDs (same product_id twice → combine quantities)
+        const productMap = new Map<string, number>();
+        for (const item of items) {
+          productMap.set(item.product_id, (productMap.get(item.product_id) ?? 0) + item.quantity);
+        }
+        const dedupedItems = Array.from(productMap.entries()).map(([product_id, quantity]) => ({ product_id, quantity }));
+
+        const result = await forTenantContext(getRequestStore().env, liveAuth, async (c) => {
+          // Verify customer belongs to this org.
+          // RLS already enforces org scoping, but we also check explicitly so we can
+          // return a consistent "not found" error regardless of whether the customer
+          // is missing or belongs to another org.
+          const customerRow = await c.query<{ customer_id: string; name: string }>(
+            "SELECT customer_id, name FROM sales.customers WHERE org_id = $1 AND customer_id = $2",
+            [liveAuth.orgId, customer_id],
+          );
+          if (customerRow.rows.length === 0) {
+            // "Not found" — same message whether missing or cross-tenant (book lesson 19.10)
+            throw Object.assign(new Error("not_found"), { code: "not_found", subject: "customer" });
+          }
+
+          // Verify all products belong to this org and read current_price.
+          const productIds = dedupedItems.map(i => i.product_id);
+          const productRows = await c.query<{ product_id: string; name: string; current_price: string }>(
+            `SELECT product_id, name, current_price FROM sales.products WHERE org_id = $1 AND product_id = ANY($2::text[])`,
+            [liveAuth.orgId, productIds],
+          );
+          if (productRows.rows.length !== productIds.length) {
+            // At least one product not found or cross-tenant
+            throw Object.assign(new Error("not_found"), { code: "not_found", subject: "product" });
+          }
+          const priceMap = new Map(productRows.rows.map(r => [r.product_id, { name: r.name, price: r.current_price }]));
+
+          // Generate a new order ID: ORD-<timestamp>-<random 4 hex digits>
+          const orderId = `ORD-${Date.now()}-${Math.floor(Math.random() * 0xffff).toString(16).padStart(4, "0")}`;
+
+          // Insert order header
+          await c.query(
+            "INSERT INTO sales.orders (org_id, order_id, customer_id, order_date) VALUES ($1, $2, $3, $4)",
+            [liveAuth.orgId, orderId, customer_id, order_date],
+          );
+
+          // Insert order items (copy current_price into unit_price)
+          const lineItems: Array<{ product_id: string; product_name: string; quantity: number; unit_price: string; line_total: string }> = [];
+          for (const item of dedupedItems) {
+            const prod = priceMap.get(item.product_id)!;
+            const unitPrice = prod.price;
+            const lineTotal = (Number(unitPrice) * item.quantity).toFixed(2);
+            await c.query(
+              "INSERT INTO sales.order_items (org_id, order_id, product_id, quantity, unit_price) VALUES ($1, $2, $3, $4, $5)",
+              [liveAuth.orgId, orderId, item.product_id, item.quantity, unitPrice],
+            );
+            lineItems.push({
+              product_id: item.product_id,
+              product_name: prod.name,
+              quantity: item.quantity,
+              unit_price: String(unitPrice),
+              line_total: lineTotal,
+            });
+          }
+
+          const total = lineItems.reduce((s, i) => s + Number(i.line_total), 0).toFixed(2);
+          return { orderId, lineItems, total };
+        });
+
+        const payload: z.infer<typeof CreateOrderOutputSchema> = {
+          order_id: result.orderId,
+          customer_id,
+          order_date,
+          item_count: result.lineItems.length,
+          total: result.total,
+          items: result.lineItems,
+        };
+        return {
+          content: [{ type: "text", text: JSON.stringify(payload) }],
+          structuredContent: payload,
+        };
+      } catch (err) {
+        const e = err as { code?: string; subject?: string; message?: string };
+        if (e.code === "not_found") {
+          // Identical message for missing vs cross-tenant (lesson 19.10)
+          return {
+            isError: true,
+            content: [{ type: "text", text: `Order not created: ${e.subject ?? "record"} not found. Verify the ID and try again.` }],
+          };
+        }
+        const msg = err instanceof Error ? err.message : String(err);
+        console.error("[create_order] error:", msg);
+        return writeErrorResult("create the order");
+      }
+    },
+  );
+
+  // ── list_my_companies ────────────────────────────────────────────────────
+
+  const ListMyCompaniesOutputSchema = z.object({
+    active_company_id: z.string(),
+    companies: z.array(
+      z.object({
+        id: z.string(),
+        name: z.string(),
+        slug: z.string(),
+        role: z.string(),
+        is_active: z.boolean(),
+      }),
+    ),
+    switch_instructions: z.string(),
+  });
+
+  server.registerTool(
+    "list_my_companies",
+    {
+      description:
+        "List all Stockroom companies the signed-in user belongs to, showing which company is active for the current OAuth token. Switching companies requires reconnecting via OAuth.",
+      inputSchema: z.object({}),
+      outputSchema: ListMyCompaniesOutputSchema,
+      _meta: { securitySchemes: [{ type: "oauth2", scopes: ["sales:read"] }] },
+      annotations: { title: "List My Companies", readOnlyHint: true, destructiveHint: false, idempotentHint: true },
+    },
+    async () => {
+      const ctx = getTenantContext();
+      const db = getRequestAuthDb();
+      const rows = await db
+        .prepare(
+          `SELECT o.id, o.name, o.slug, m.role
+           FROM member m
+           JOIN organization o ON o.id = m.organizationId
+           WHERE m.userId = ?
+           ORDER BY m.createdAt ASC`,
+        )
+        .bind(ctx.userId)
+        .all<{ id: string; name: string; slug: string; role: string }>();
+
+      const payload: z.infer<typeof ListMyCompaniesOutputSchema> = {
+        active_company_id: ctx.orgId,
+        companies: rows.results.map((r) => ({
+          id: r.id,
+          name: r.name,
+          slug: r.slug,
+          role: r.role,
+          is_active: r.id === ctx.orgId,
+        })),
+        switch_instructions:
+          "Tokens are bound to one company for their entire lifetime. To work in a different company, disconnect and reconnect this MCP server in your client and pick the target company during OAuth.",
+      };
+      return {
+        content: [{ type: "text", text: JSON.stringify(payload) }],
+        structuredContent: payload,
+      };
+    },
+  );
+
+  // ── get_company_settings ─────────────────────────────────────────────────
+
+  const CompanySettingsOutputSchema = z.object({
+    org_id: z.string(),
+    currency: z.string(),
+    fiscal_year_start: z.number().int().min(1).max(12),
+    sales_threshold: z.number().nonnegative(),
+    cache_hit: z.boolean(),
+  });
+
+  server.registerTool(
+    "get_company_settings",
+    {
+      description:
+        "Read the active company's settings (currency, fiscal year start month, and sales threshold), cached in Workers KV under a tenant-scoped key.",
+      inputSchema: z.object({}),
+      outputSchema: CompanySettingsOutputSchema,
+      _meta: { securitySchemes: [{ type: "oauth2", scopes: ["sales:read"] }] },
+      annotations: { title: "Get Company Settings", readOnlyHint: true, destructiveHint: false, idempotentHint: true },
+    },
+    async () => {
+      const ctx = getTenantContext();
+      const env = getRequestStore().env;
+      const cacheKey = tenantKey(ctx, "settings");
+      const cached = await env.SETTINGS_KV.get<{
+        currency: string;
+        fiscal_year_start: number;
+        sales_threshold: number;
+      }>(cacheKey, "json");
+
+      if (cached) {
+        const payload = { org_id: ctx.orgId, ...cached, cache_hit: true };
+        return {
+          content: [{ type: "text", text: JSON.stringify(payload) }],
+          structuredContent: payload,
+        };
+      }
+
+      const dbRow = await forTenantContext(env, ctx, async (c) => {
+        const res = await c.query<{
+          currency: string;
+          fiscal_year_start: number;
+          sales_threshold: string | number;
+        }>(
+          "SELECT currency, fiscal_year_start, sales_threshold FROM sales.company_settings WHERE org_id = $1",
+          [ctx.orgId],
+        );
+        return res.rows[0] ?? null;
+      });
+
+      const settings = {
+        currency: dbRow?.currency ?? "USD",
+        fiscal_year_start: dbRow?.fiscal_year_start ?? 1,
+        sales_threshold: dbRow ? Number(dbRow.sales_threshold) : 1000,
+      };
+      await env.SETTINGS_KV.put(cacheKey, JSON.stringify(settings), { expirationTtl: 60 });
+
+      const payload = { org_id: ctx.orgId, ...settings, cache_hit: false };
+      return {
+        content: [{ type: "text", text: JSON.stringify(payload) }],
+        structuredContent: payload,
+      };
+    },
+  );
+
+  // ── update_company_settings ──────────────────────────────────────────────
+
+  const UpdateCompanySettingsInputSchema = z.object({
+    currency: z.string().trim().min(3).max(3).regex(/^[A-Z]{3}$/, "Currency must be a 3-letter uppercase ISO code (e.g. USD)."),
+    fiscal_year_start: z.number().int().min(1).max(12),
+    sales_threshold: z.number().min(0).max(1_000_000_000),
+  });
+
+  server.registerTool(
+    "update_company_settings",
+    {
+      description:
+        "Update the active company's settings (admin or owner role required). Persists to Neon with RLS and invalidates the tenant-scoped KV cache.",
+      inputSchema: UpdateCompanySettingsInputSchema,
+      outputSchema: CompanySettingsOutputSchema,
+      _meta: { securitySchemes: [{ type: "oauth2", scopes: ["sales:write"] }] },
+      annotations: { title: "Update Company Settings", readOnlyHint: false, destructiveHint: false, idempotentHint: true },
+    },
+    async ({ currency, fiscal_year_start, sales_threshold }) => {
+      const ctx = getTenantContext();
+      if (!isAdminRole(ctx.role)) {
+        return {
+          isError: true,
+          content: [{ type: "text", text: "Forbidden (403): Only company admins or owners can update company settings." }],
+        };
+      }
+      if (!ctx.scopes.has("sales:write")) {
+        return {
+          isError: true,
+          _meta: insufficientScopeMeta("sales:write"),
+          content: [{ type: "text", text: "Insufficient OAuth scope: sales:write is required to update company settings." }],
+        };
+      }
+
+      const env = getRequestStore().env;
+      await forTenantContext(env, ctx, async (c) => {
+        await c.query(
+          `INSERT INTO sales.company_settings (org_id, currency, fiscal_year_start, sales_threshold, updated_at)
+           VALUES ($1, $2, $3, $4, now())
+           ON CONFLICT (org_id) DO UPDATE SET
+             currency = EXCLUDED.currency,
+             fiscal_year_start = EXCLUDED.fiscal_year_start,
+             sales_threshold = EXCLUDED.sales_threshold,
+             updated_at = now()`,
+          [ctx.orgId, currency, fiscal_year_start, sales_threshold],
+        );
+      });
+
+      await env.SETTINGS_KV.delete(tenantKey(ctx, "settings"));
+
+      const payload = {
+        org_id: ctx.orgId,
+        currency,
+        fiscal_year_start,
+        sales_threshold,
+        cache_hit: false,
+      };
+      return {
+        content: [{ type: "text", text: JSON.stringify(payload) }],
+        structuredContent: payload,
+      };
+    },
+  );
+
+  // ── invite_member ────────────────────────────────────────────────────────
+
+  const InviteMemberInputSchema = z.object({
+    email: z.string().trim().email("Must be a valid email address."),
+    role: z.enum(["member", "admin"]).default("member"),
+  });
+
+  const InviteMemberOutputSchema = z.object({
+    invitation_id: z.string(),
+    email: z.string(),
+    role: z.string(),
+    status: z.string(),
+    accept_url: z.string(),
+  });
+
+  server.registerTool(
+    "invite_member",
+    {
+      description:
+        "Create a pending invitation for a user to join the active company (admin or owner role required). Because the server sends no email, share the returned accept_url with the invitee.",
+      inputSchema: InviteMemberInputSchema,
+      outputSchema: InviteMemberOutputSchema,
+      _meta: { securitySchemes: [{ type: "oauth2", scopes: ["sales:write"] }] },
+      annotations: { title: "Invite Company Member", readOnlyHint: false, destructiveHint: false, idempotentHint: false },
+    },
+    async ({ email, role }) => {
+      const ctx = getTenantContext();
+      if (!isAdminRole(ctx.role)) {
+        return {
+          isError: true,
+          content: [{ type: "text", text: "Forbidden (403): Only company admins or owners can invite members." }],
+        };
+      }
+
+      const env = getRequestStore().env;
+      const normalizedEmail = email.toLowerCase();
+      const invitationId = crypto.randomUUID();
+      const expiresAt = Date.now() + 7 * 24 * 60 * 60 * 1000;
+
+      await env.AUTH_DB.prepare(
+        `INSERT INTO invitation (id, organizationId, email, role, status, expiresAt, inviterId)
+         VALUES (?, ?, ?, ?, 'pending', ?, ?)`,
+      )
+        .bind(invitationId, ctx.orgId, normalizedEmail, role, expiresAt, ctx.userId)
+        .run();
+
+      const baseUrl = env.BETTER_AUTH_URL.replace(/\/+$/, "");
+      const payload: z.infer<typeof InviteMemberOutputSchema> = {
+        invitation_id: invitationId,
+        email: normalizedEmail,
+        role,
+        status: "pending",
+        accept_url: `${baseUrl}/accept-invitation?id=${encodeURIComponent(invitationId)}`,
+      };
+      return {
+        content: [{ type: "text", text: JSON.stringify(payload) }],
+        structuredContent: payload,
+      };
+    },
+  );
+
+  // ── remove_member ────────────────────────────────────────────────────────
+
+  const RemoveMemberInputSchema = z.object({
+    email: z.string().trim().email("Must be a valid email address."),
+  });
+
+  const RemoveMemberOutputSchema = z.object({
+    removed_email: z.string(),
+    removed: z.boolean(),
+    note: z.string(),
+  });
+
+  server.registerTool(
+    "remove_member",
+    {
+      description:
+        "Remove a member from the active company by email (admin or owner role required). The removed member loses MCP access on their very next request.",
+      inputSchema: RemoveMemberInputSchema,
+      outputSchema: RemoveMemberOutputSchema,
+      _meta: { securitySchemes: [{ type: "oauth2", scopes: ["sales:write"] }] },
+      annotations: { title: "Remove Company Member", readOnlyHint: false, destructiveHint: true, idempotentHint: true },
+    },
+    async ({ email }) => {
+      const ctx = getTenantContext();
+      if (!isAdminRole(ctx.role)) {
+        return {
+          isError: true,
+          content: [{ type: "text", text: "Forbidden (403): Only company admins or owners can remove members." }],
+        };
+      }
+
+      const db = getRequestAuthDb();
+      const normalizedEmail = email.toLowerCase();
+      const target = await db
+        .prepare(
+          `SELECT m.id AS memberId, m.userId AS userId, m.role AS role
+           FROM member m
+           JOIN user u ON u.id = m.userId
+           WHERE m.organizationId = ? AND LOWER(u.email) = ?
+           LIMIT 1`,
+        )
+        .bind(ctx.orgId, normalizedEmail)
+        .first<{ memberId: string; userId: string; role: string }>();
+
+      if (!target) {
+        return {
+          isError: true,
+          content: [{ type: "text", text: `Member not found in this company: ${normalizedEmail}` }],
+        };
+      }
+      if (target.userId === ctx.userId) {
+        return {
+          isError: true,
+          content: [{ type: "text", text: "Forbidden (403): You cannot remove yourself from the company." }],
+        };
+      }
+
+      await db
+        .prepare("DELETE FROM member WHERE id = ? AND organizationId = ?")
+        .bind(target.memberId, ctx.orgId)
+        .run();
+
+      const payload: z.infer<typeof RemoveMemberOutputSchema> = {
+        removed_email: normalizedEmail,
+        removed: true,
+        note: "Membership deleted. Any active OAuth token for this company will be rejected on the user's next request.",
+      };
+      return {
+        content: [{ type: "text", text: JSON.stringify(payload) }],
+        structuredContent: payload,
+      };
+    },
+  );
+
+  return server;
+}
+
+// ---------------------------------------------------------------------------
+// Worker handler
+// ---------------------------------------------------------------------------
+
+export const handler = createMcpHandler(createServer);
+
+const MCP_CORS_HEADERS: Record<string, string> = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Methods": "GET, POST, DELETE, OPTIONS",
+  "Access-Control-Allow-Headers":
+    "Authorization, Content-Type, Accept, MCP-Protocol-Version, Mcp-Method, Mcp-Name, Mcp-Session-Id",
+  "Access-Control-Max-Age": "86400",
+};
+
+function jsonRpcErrorResponse(
+  status: number,
+  code: number,
+  message: string,
+  id: string | number | null = null,
+): Response {
+  return new Response(
+    JSON.stringify({ jsonrpc: "2.0", error: { code, message }, id }),
+    { status, headers: { "Content-Type": "application/json", ...MCP_CORS_HEADERS } },
+  );
+}
+
+function extractScopes(scopeClaim: unknown): Set<string> {
+  if (typeof scopeClaim === "string") return new Set(scopeClaim.split(/\s+/).filter(Boolean));
+  if (Array.isArray(scopeClaim)) return new Set(scopeClaim.filter((s): s is string => typeof s === "string" && s.length > 0));
+  return new Set();
+}
+
+function patchCapabilitiesPayload(parsed: Record<string, unknown>): boolean {
+  const result = parsed.result as Record<string, unknown> | undefined;
+  const capabilities = result?.capabilities as Record<string, unknown> | undefined;
+  const resources = capabilities?.resources as Record<string, unknown> | undefined;
+  if (resources && resources.listChanged === true) {
+    resources.listChanged = false;
+    return true;
+  }
+  return false;
+}
+
+async function rewriteDiscoverCapabilities(response: Response): Promise<Response> {
+  const contentType = response.headers.get("content-type") ?? "";
+  if (contentType.includes("application/json")) {
+    let parsed: Record<string, unknown>;
+    try { parsed = (await response.clone().json()) as Record<string, unknown>; }
+    catch { return response; }
+    if (patchCapabilitiesPayload(parsed)) {
+      const headers = new Headers(response.headers);
+      headers.delete("content-length");
+      return new Response(JSON.stringify(parsed), { status: response.status, statusText: response.statusText, headers });
+    }
+    return response;
+  }
+  if (contentType.includes("text/event-stream")) {
+    const rawText = await response.clone().text();
+    let modified = false;
+    const rewrittenLines = rawText.split("\n").map((line) => {
+      if (!line.startsWith("data:")) return line;
+      const jsonPart = line.slice(5).trim();
+      if (!jsonPart) return line;
+      try {
+        const parsed = JSON.parse(jsonPart) as Record<string, unknown>;
+        if (patchCapabilitiesPayload(parsed)) { modified = true; return `data: ${JSON.stringify(parsed)}`; }
+      } catch { /* keep unchanged */ }
+      return line;
+    });
+    if (!modified) return response;
+    return new Response(rewrittenLines.join("\n"), { status: response.status, statusText: response.statusText, headers: response.headers });
+  }
+  return response;
+}
+
+export default {
+  async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
+    const url = new URL(request.url);
+
+    // CORS preflight
+    if (request.method === "OPTIONS") {
+      return new Response(null, { status: 204, headers: MCP_CORS_HEADERS });
+    }
+
+    // Auth UI routes (login, consent, org selection)
+    if (
+      url.pathname === "/login" ||
+      url.pathname === "/login-submit" ||
+      url.pathname === "/select-org" ||
+      url.pathname === "/select-org-submit" ||
+      url.pathname === "/consent" ||
+      url.pathname === "/consent-submit" ||
+      url.pathname === "/accept-invitation"
+    ) {
+      const uiResponse = await handleAuthUiRequest(request, env, () => createAuth(env));
+      if (uiResponse) return uiResponse;
+      return new Response("Method not allowed", { status: 405 });
+    }
+
+    const auth = createAuth(env);
+
+    // Block direct POSTs to the OAuth consent endpoint
+    if (url.pathname === "/api/auth/oauth2/consent" && request.method === "POST") {
+      return jsonRpcErrorResponse(403, -32603, "Direct POST to /api/auth/oauth2/consent is not permitted.");
+    }
+
+    // Well-known OAuth resource metadata and all Better Auth routes
+    if (url.pathname.startsWith("/.well-known/") || url.pathname.startsWith("/api/auth/")) {
+      if (url.pathname === "/.well-known/oauth-protected-resource/mcp") {
+        const resource = getCanonicalMcpResource(env.BETTER_AUTH_URL);
+        const authServer = env.BETTER_AUTH_URL.replace(/\/+$/, "");
+        return new Response(
+          JSON.stringify({
+            resource,
+            authorization_servers: [`${authServer}/api/auth`],
+            scopes_supported: ["openid", "profile", "email", "offline_access", "sales:read", "sales:write", "members:read"],
+            bearer_methods_supported: ["header"],
+          }),
+          { headers: { "Content-Type": "application/json", "Cache-Control": "public, max-age=3600", ...MCP_CORS_HEADERS } },
+        );
+      }
+      return auth.handler(request);
+    }
+
+    // MCP endpoint — requires a valid OAuth token
+    if (url.pathname === "/mcp") {
+      const resource = getCanonicalMcpResource(env.BETTER_AUTH_URL);
+      const protectedHandler = requireMcpAuth(
+        auth,
+        async (authedRequest, claims) => {
+          const userId = typeof claims.sub === "string" ? claims.sub : "";
+          const orgId = typeof claims.org_id === "string" ? claims.org_id : "";
+          if (!userId || !orgId) {
+            return jsonRpcErrorResponse(401, -32001, "Token is missing required sub or org_id claims.");
+          }
+          const membership = await verifyUserOrgMembership(env.AUTH_DB, userId, orgId);
+          if (!membership) {
+            return jsonRpcErrorResponse(403, -32003, "User is not an active member of the authorized company.");
+          }
+          const routing = await resolveTenantRouting(env.HYPERDRIVE, membership.organizationId);
+          const scopes = extractScopes(claims.scope);
+          const mcpResponse = await requestStorage.run(
+            {
+              env,
+              auth: {
+                userId,
+                orgId: membership.organizationId,
+                role: membership.role,
+                tier: routing.tier,
+                databaseBindingName: routing.databaseBindingName,
+                scopes,
+              },
+            },
+            () => handler(authedRequest, env, ctx),
+          );
+          if (authedRequest.method === "POST") {
+            const mcpMethod = authedRequest.headers.get("mcp-method") ?? "";
+            if (mcpMethod === "server/discover" || mcpMethod === "initialize") {
+              return rewriteDiscoverCapabilities(mcpResponse);
+            }
+          }
+          return mcpResponse;
+        },
+        { resource, requiredScopes: ["sales:read"] },
+      );
+      const response = await protectedHandler(request);
+      if (response.status === 401 && !request.headers.get("Authorization")) {
+        const headers = new Headers(response.headers);
+        const challenge = headers.get("WWW-Authenticate");
+        if (challenge) {
+          headers.set("WWW-Authenticate", challenge.replace(/scope="[^"]*"/, 'scope="sales:read sales:write members:read"'));
+        }
+        return new Response(response.body, { status: response.status, statusText: response.statusText, headers });
+      }
+      return response;
+    }
+
+    return new Response("Not Found", { status: 404 });
+  },
+};
