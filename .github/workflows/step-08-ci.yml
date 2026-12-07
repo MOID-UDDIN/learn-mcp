@@ -1,0 +1,45 @@
+name: Step 08 CI (Semantic Search & Retrieval Eval)
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "step-08-semantic-search-pgvector/**"
+      - ".github/workflows/step-08-ci.yml"
+  pull_request:
+    branches: [main]
+    paths:
+      - "step-08-semantic-search-pgvector/**"
+      - ".github/workflows/step-08-ci.yml"
+  workflow_dispatch:
+
+jobs:
+  typecheck-and-eval:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: step-08-semantic-search-pgvector
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: step-08-semantic-search-pgvector/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Stage placeholder .dev.vars for wrangler types
+        run: cp .dev.vars.example .dev.vars
+
+      - name: Typecheck (wrangler types && tsc)
+        run: npm run typecheck
+
+      - name: Run deterministic retrieval evaluation
+        env:
+          USE_TEST_EMBEDDER: "1"
+        run: npm run eval:retrieval
