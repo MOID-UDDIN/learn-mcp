@@ -7,19 +7,23 @@
     {
       "binding": "AUTH_DB",
       "database_name": "learn-mcp-step-11-auth",
-      "database_id": "b1eaa0b7-4dcb-47bc-b4f7-5a0c31892dc8"
+      "database_id": "a66636c2-63ec-4562-8a39-8f7ab1e2caba"
     }
   ],
   "kv_namespaces": [
     {
       "binding": "SETTINGS_KV",
-      "id": "c0616a80716e4de38cca099ab18ff7ce"
+      "id": "fc296162390e400f8fd002631d4b2c70"
     }
   ],
   "hyperdrive": [
     {
       "binding": "HYPERDRIVE",
-      "id": "1ccc7c873b974a9cadbe024033b40727"
+      "id": "c90b3dbc95c3497c8f519bd0addf3d19"
+    },
+    {
+      "binding": "HYPERDRIVE_ENTERPRISE",
+      "id": "b83c07bdbbe54de69086e52ed674a14a"
     }
   ],
   "ai": {
@@ -40,6 +44,6 @@
     }
   ],
   "vars": {
-    "BETTER_AUTH_URL": "https://learn-mcp-step-11.moiduddin990.workers.dev"
+    "BETTER_AUTH_URL": "https://learn-mcp-step-11.moiduddin999.workers.dev"
   }
 }
