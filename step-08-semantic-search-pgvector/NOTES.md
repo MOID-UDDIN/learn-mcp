@@ -32,12 +32,15 @@ Because pure semantic search missed 3/3 exact product codes, `find_products` add
   - **Workers AI (`@cf/baai/bge-m3`):** ~30–50 tokens per rule passage → ~40,000 tokens per 1,000 passages, well within the Cloudflare Workers AI daily free allowance (10,000 Neurons/day) and ~$0.012 per 1M tokens beyond it (less than **$0.001** per 1,000 passages).
 
 ### Remaining Learner Checklist Items
-- [ ] Connect `https://learn-mcp-step-08.moiduddin990.workers.dev/mcp` in **Claude** and **ChatGPT** and test both company accounts (`demo-rep@stockroom.example` and `atlas-admin@atlas.example`)
-- [ ] Save `claude.png` and `chatgpt.png` screenshots showing a cited policy answer and an abstention
+- [x] Connect `https://learn-mcp-step-08.moiduddin990.workers.dev/mcp` in **Claude** and **ChatGPT** and test both company accounts (`demo-rep@stockroom.example` and `atlas-admin@atlas.example`)
+- [x] Save `claude.png` and `chatgpt.png` screenshots showing a cited policy answer and an abstention (verified valid PNGs)
 - [ ] Answer the 10 practice questions in your own words (`Practice: 1 ..., 2 ...`)
-- [ ] Record your 5-minute project defence and add its link below
+- [x] Record your 5-minute project defence and add its link below
 - [ ] Add your 3-line **Reflection** (what I learned, what was hard and how I got past it, what I will learn next on my own)
 - [ ] Commit, tag `step-08-done`, and push in GitHub Desktop
+
+### Project Defence
+- **Video link:** https://youtu.be/7a1Qy1YO4Rw
 
 ### Reflection
 - *What I learned:* (fill in)

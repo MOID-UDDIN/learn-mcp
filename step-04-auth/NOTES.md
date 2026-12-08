@@ -339,7 +339,7 @@ The initial consent screenshots are not evidence of later full scopes. The tool 
 
 ## Project defence (maximum 5 minutes)
 
-**Video link:** [ADD YOUR ACTUAL VIDEO LINK HERE]
+**Video link:** https://youtu.be/aNm23VIx2fo
 
 Suggested recording outline (not a claim that the recording is complete):
 
@@ -357,8 +357,8 @@ Suggested recording outline (not a claim that the recording is complete):
 - [x] Worker deployed to own Cloudflare account and live MCP endpoint used successfully.
 - [x] Claude OAuth and authenticated own-note operations verified through reported live results.
 - [x] ChatGPT OAuth and authenticated own-note operations verified through reported live results.
-- [ ] Defence video recorded (up to five minutes) and real link inserted above.
-- [ ] Required `claude.png` and `chatgpt.png` plus supporting tool screenshots saved and committed in this step folder.
+- [x] Defence video recorded (up to five minutes) and real link inserted above (`https://youtu.be/aNm23VIx2fo`).
+- [x] Required `claude.png` and `chatgpt.png` saved and verified in this step folder (valid PNGs).
 - [x] First line of NOTES.md is the live MCP URL.
 - [ ] Independent practice questions 1–10 completed and own answers recorded.
 - [ ] Three personal reflection lines completed in the learner's own words below.
