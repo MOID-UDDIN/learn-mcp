@@ -1,0 +1,95 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "learn-mcp-step-16",
+  "account_id": "472218bf3d691faca17ca31ca0a7ddfb",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-09",
+  "d1_databases": [
+    {
+      "binding": "AUTH_DB",
+      "database_name": "learn-mcp-step-16-auth",
+      "database_id": "b6d64fef-2527-4952-b519-673d695d87cb"
+    }
+  ],
+  "kv_namespaces": [
+    {
+      "binding": "SETTINGS_KV",
+      "id": "b480376b45e04c829fb1d575d0245477"
+    }
+  ],
+  "hyperdrive": [
+    {
+      "binding": "HYPERDRIVE",
+      "id": "15d89c8c77ab45d8b5b10a6cec54e0d9"
+    },
+    {
+      "binding": "HYPERDRIVE_ENTERPRISE",
+      "id": "8c3030f3985f446b99e64b1eeae7047e"
+    }
+  ],
+  "ai": {
+    "binding": "AI"
+  },
+  "durable_objects": {
+    "bindings": [
+      {
+        "name": "USER_STATE",
+        "class_name": "UserState"
+      },
+      {
+        "name": "COMPANY_EVENTS",
+        "class_name": "CompanyEvents"
+      }
+    ]
+  },
+  "migrations": [
+    {
+      "tag": "v1",
+      "new_sqlite_classes": ["UserState", "CompanyEvents"]
+    }
+  ],
+  "queues": {
+    "producers": [
+      {
+        "binding": "ORDER_IMPORTS_QUEUE",
+        "queue": "learn-mcp-step-16-order-imports"
+      },
+      {
+        "binding": "EVENTS_QUEUE",
+        "queue": "learn-mcp-step-16-events"
+      }
+    ],
+    "consumers": [
+      {
+        "queue": "learn-mcp-step-16-order-imports",
+        "max_batch_size": 10,
+        "max_batch_timeout": 5,
+        "max_retries": 3,
+        "dead_letter_queue": "learn-mcp-step-16-order-imports-dlq"
+      },
+      {
+        "queue": "learn-mcp-step-16-order-imports-dlq",
+        "max_batch_size": 10,
+        "max_batch_timeout": 5,
+        "max_retries": 1
+      },
+      {
+        "queue": "learn-mcp-step-16-events",
+        "max_batch_size": 10,
+        "max_retries": 3,
+        "dead_letter_queue": "learn-mcp-step-16-events-dlq"
+      }
+    ]
+  },
+  "triggers": { "crons": ["*/2 * * * *"] },
+  "workflows": [
+    {
+      "binding": "SALES_REPORT",
+      "name": "learn-mcp-step-16-generate-sales-report",
+      "class_name": "GenerateSalesReport"
+    }
+  ],
+  "vars": {
+    "BETTER_AUTH_URL": "https://learn-mcp-step-16.moiduddin555.workers.dev"
+  }
+}

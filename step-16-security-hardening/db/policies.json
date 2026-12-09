@@ -1,0 +1,58 @@
+{
+  "companies": [
+    {
+      "orgId": "org_demo_stockroom",
+      "name": "Stockroom Demo Distributors",
+      "tier": "shared",
+      "documents": [
+        {
+          "documentId": "discounts.md",
+          "title": "Sales Discount Policy",
+          "content": "Sales representatives may approve up to a 15% discount on orders of $1,000 or more for existing wholesale accounts.\nNew first-time buyers are eligible for a maximum 10% introductory discount on their initial order.\nDiscounts above 15% require written approval from the regional sales manager before invoicing."
+        },
+        {
+          "documentId": "returns.md",
+          "title": "Returns and Damaged Goods Policy",
+          "content": "Unopened dry goods and sealed tins may be returned within 30 days of delivery with the original invoice.\nOpened perishable items or broken-seal food containers cannot be returned unless damaged or spoiled on arrival.\nDamaged-in-transit claims must include photo proof submitted within 48 hours of receiving the shipment."
+        },
+        {
+          "documentId": "credit.md",
+          "title": "Wholesale Credit Terms",
+          "content": "Approved wholesale customers receive Net 30 payment terms up to a $10,000 credit limit.\nAccounts with an invoice more than 15 days past due are placed on automatic order hold until the balance is cleared."
+        }
+      ]
+    },
+    {
+      "orgId": "org_atlas_coldchain",
+      "name": "Atlas Cold-Chain Wholesale",
+      "tier": "enterprise",
+      "documents": [
+        {
+          "documentId": "discounts.md",
+          "title": "Atlas Discount Policy",
+          "content": "Sales representatives may approve up to a 5% discount on standard orders; any discount above 5% requires director sign-off.\nNew customers receive no automatic introductory discount on cold-chain or temperature-controlled items."
+        },
+        {
+          "documentId": "returns.md",
+          "title": "Atlas Returns Policy",
+          "content": "Temperature-controlled or refrigerated products cannot be returned once they leave our cold-chain dock.\nSealed dry packaging may be returned within 14 days of delivery subject to a 10% restocking fee."
+        },
+        {
+          "documentId": "credit.md",
+          "title": "Atlas Credit Terms",
+          "content": "Standard credit terms are Net 15 with a $5,000 maximum credit limit for verified clinics and grocers.\nOverdue balances exceeding 7 days past due incur a 2% monthly late fee and suspend new shipments."
+        }
+      ],
+      "extraProducts": [
+        {
+          "productId": "PROD-10",
+          "categoryId": "cold_chain",
+          "categoryName": "Cold Chain",
+          "name": "Insulated Vaccine Cold-Box 24L",
+          "price": 185.0,
+          "description": "Insulated medical cold-box cooler maintaining 2 to 8 degrees Celsius for keeping vaccines cold during transit."
+        }
+      ]
+    }
+  ]
+}
