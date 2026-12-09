@@ -1,0 +1,80 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "learn-mcp-step-13",
+  "account_id": "b765f92cbfa65eda5da8680a224fa8fb",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-08",
+  "d1_databases": [
+    {
+      "binding": "AUTH_DB",
+      "database_name": "learn-mcp-step-13-auth",
+      "database_id": "2663c49f-d933-49ed-91fc-cbecbfd18024"
+    }
+  ],
+  "kv_namespaces": [
+    {
+      "binding": "SETTINGS_KV",
+      "id": "6116b850291345c8b3146f225741c5da"
+    }
+  ],
+  "hyperdrive": [
+    {
+      "binding": "HYPERDRIVE",
+      "id": "fdf647e4805c4c919b8b5d4e394ef001"
+    },
+    {
+      "binding": "HYPERDRIVE_ENTERPRISE",
+      "id": "f3a7264f4b7f495fa27a109c892b90f2"
+    }
+  ],
+  "ai": {
+    "binding": "AI"
+  },
+  "durable_objects": {
+    "bindings": [
+      {
+        "name": "USER_STATE",
+        "class_name": "UserState"
+      }
+    ]
+  },
+  "migrations": [
+    {
+      "tag": "v1",
+      "new_sqlite_classes": ["UserState"]
+    }
+  ],
+  "queues": {
+    "producers": [
+      {
+        "binding": "ORDER_IMPORTS_QUEUE",
+        "queue": "learn-mcp-step-13-order-imports"
+      }
+    ],
+    "consumers": [
+      {
+        "queue": "learn-mcp-step-13-order-imports",
+        "max_batch_size": 10,
+        "max_batch_timeout": 5,
+        "max_retries": 3,
+        "dead_letter_queue": "learn-mcp-step-13-order-imports-dlq"
+      },
+      {
+        "queue": "learn-mcp-step-13-order-imports-dlq",
+        "max_batch_size": 10,
+        "max_batch_timeout": 5,
+        "max_retries": 1
+      }
+    ]
+  },
+  "workflows": [
+    {
+      "binding": "SALES_REPORT",
+      "name": "learn-mcp-step-13-generate-sales-report",
+      "class_name": "GenerateSalesReport"
+    }
+  ],
+  "vars": {
+    "BETTER_AUTH_URL": "https://learn-mcp-step-13.moiduddin999.workers.dev"
+  }
+}
