@@ -1,0 +1,8 @@
+# Copy to .dev.vars for local development only. Never commit .dev.vars.
+BETTER_AUTH_SECRET=replace-with-a-random-32-byte-secret
+BETTER_AUTH_URL=http://localhost:8787
+
+# Neon connection strings for the step-14-dev branch (connector role).
+# Used by wrangler dev via CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_<BINDING>.
+CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE=postgres://stockroom_connector:password@ep-example-dev.aws.neon.tech/neondb?sslmode=require
+CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE_ENTERPRISE=postgres://stockroom_connector:password@ep-example-dev.aws.neon.tech/enterprise_tenant?sslmode=require
