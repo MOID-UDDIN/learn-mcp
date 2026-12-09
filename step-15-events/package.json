@@ -1,0 +1,42 @@
+{
+  "name": "learn-mcp-step-15",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev",
+    "build:widgets": "node scripts/build-widgets.mjs",
+    "test": "vitest run",
+    "deploy": "npm run build:widgets && wrangler deploy",
+    "typecheck": "wrangler types && tsc",
+    "db:migrate": "node db/migrate.js",
+    "db:migrate:all": "node db/migrate.js --all-tenants",
+    "db:seed": "node db/seed.js",
+    "embed": "node db/embed.js",
+    "eval:retrieval": "node scripts/eval-retrieval.mjs"
+  },
+  "dependencies": {
+    "@better-auth/cimd": "^1.7.29",
+    "@better-auth/mcp": "^1.7.29",
+    "@modelcontextprotocol/ext-apps": "^2.0.4",
+    "@modelcontextprotocol/ext-tasks": "^0.2.3",
+    "@modelcontextprotocol/server": "2.4.0",
+    "agents": "0.34.1",
+    "better-auth": "^1.7.29",
+    "pg": "^8.14.1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@cloudflare/vitest-plugin": "1.11.0",
+    "@types/node": "^24.0.0",
+    "@types/pg": "^8.11.14",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "esbuild": "^0.28.2",
+    "typescript": "7.0.2",
+    "vitest": "5.1.2",
+    "wrangler": "4.172.0"
+  }
+}
