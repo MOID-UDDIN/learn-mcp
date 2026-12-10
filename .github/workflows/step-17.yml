@@ -1,0 +1,33 @@
+name: Step 17 verification
+on: push
+permissions:
+  contents: read
+concurrency:
+  group: step-17-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: step-17-testing-and-observability
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: step-17-testing-and-observability/package-lock.json
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run evals
+      - run: npm run test:unit
+      - run: bash scripts/check-architecture.sh
+      - name: Workers tests and tenant isolation
+        env:
+          STEP17_TEST_DATABASES: ${{ secrets.STEP17_TEST_DATABASES }}
+        run: |
+          test -n "$STEP17_TEST_DATABASES" || { echo "Missing isolated Step 17 test database configuration"; exit 1; }
+          umask 077
+          printf '%s\n' "$STEP17_TEST_DATABASES" > .env.neon
+          npm test

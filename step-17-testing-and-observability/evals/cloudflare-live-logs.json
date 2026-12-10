@@ -1,0 +1,28 @@
+{
+  "source": "Cloudflare Wrangler live tail",
+  "worker": "learn-mcp-step-17",
+  "client": "OAuth/MCP smoke script",
+  "samples": [
+    {
+      "tool": "list_orders",
+      "result": "completed",
+      "durationMs": 695,
+      "errorType": null,
+      "time": "2026-12-10T12:11:01.915Z"
+    },
+    {
+      "tool": "list_company_members",
+      "result": "completed",
+      "durationMs": 423,
+      "errorType": null,
+      "time": "2026-12-10T12:11:02.716Z"
+    },
+    {
+      "tool": "describe_schema",
+      "result": "refused",
+      "durationMs": 330,
+      "errorType": "refused",
+      "time": "2026-12-10T12:11:05.532Z"
+    }
+  ]
+}
