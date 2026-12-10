@@ -22,6 +22,8 @@ jobs:
       - run: npm run typecheck
       - run: npm run evals
       - run: npm run test:unit
+      - name: Install ripgrep for architecture enforcement
+        run: sudo apt-get update && sudo apt-get install -y ripgrep
       - run: bash scripts/check-architecture.sh
       - name: Workers tests and tenant isolation
         env:

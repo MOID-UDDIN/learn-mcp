@@ -9,7 +9,7 @@
     "test": "vitest run",
     "test:unit": "vitest run --config vitest.unit.config.ts",
     "deploy": "npm run build:widgets && wrangler deploy",
-    "typecheck": "wrangler types && tsc",
+    "typecheck": "wrangler types --env-file .dev.vars.example --strict-vars=false && tsc",
     "db:migrate": "node db/migrate.js",
     "db:migrate:all": "node db/migrate.js --all-tenants",
     "db:seed": "node db/seed.js",

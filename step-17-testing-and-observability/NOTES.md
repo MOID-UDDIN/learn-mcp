@@ -15,7 +15,7 @@ https://learn-mcp-step-17.moiduddin555.workers.dev/mcp
 
       Rule 2 violation at src/index.ts:1
 
-- The push workflow uses the encrypted STEP17_TEST_DATABASES secret for the isolated test branch. The secret was verified on the fork. Passing CI evidence awaits the learner push. Stage the task-status schema move separately from the rule 5 change.
+- The push workflow uses the encrypted STEP17_TEST_DATABASES secret for the isolated test branch. The secret was verified on the fork. The learner pushed main. Run #1 failed typecheck before reaching the database-backed test step. Stage the task-status schema move separately from the rule 5 change.
 
 ## Zero-cost client evals
 
@@ -31,6 +31,14 @@ The resumed ChatGPT verification used deployment 66559fb4-8762-47a9-9a6b-d91210d
 - In Cloudflare Events, the filtered get_report_status record at 20:37:47.240 PKT links directly to trace 725bf28902e0e3259e6f268f7517d483. Its root identifies openai-mcp/1.0.0, and the timeline contains tenant database spans. The accompanying audit log records the expected refusal. The trace and filtered logs are saved as evals/cloudflare-case-29-trace.png and evals/cloudflare-audit-logs.png. Raw tool arguments are excluded from audit logs.
 - The earlier Cloudflare metrics capture showed 379 invocations and zero runtime errors in its 24-hour window. Wrangler live tail separately recorded three sanitized events. Its stored-telemetry API returned HTTP 403 with Wrangler OAuth, while the signed-in dashboard provided log and trace access on the Free plan.
 
+## GitHub Actions
+
+Run #1 for main at 22032ec failed. Dependency installation passed. Typecheck failed because the generated Worker types lacked the expected auth bindings and inferred the deployed URL as a literal where the tests use localhost. GitHub skipped fixture validation, Workers unit tests, architecture enforcement, and the integration and tenant-isolation suite. There is no passing CI screenshot for this run. [GitHub Actions job](https://github.com/MOID-UDDIN/learn-mcp/actions/runs/48648036675/job/149515473508)
+
 ## Submission readiness
 
-Manual coverage is complete for both clients and satisfies the zero-cost eval coverage requirement. The individual fixture failures are documented separately. Overall submission readiness remains FAIL pending the learner push, passing GitHub Actions and its screenshot, personal reflection, tag and submission. Fork sync and the contents of the final commit cannot be attested before the learner's Git review.
+- **Verified:** The fork's remote main at 22032ec includes the current upstream main at 923eb7d. The Step 17 files, CI workflow, both client screenshots, and correlated Cloudflare trace are on the pushed commit. The Step 17 tree tracks example environment files and no local environment or key files.
+- **Verified:** The live MCP endpoint responds with HTTP 401 to an unauthenticated request. The recorded authenticated runs cover both clients, with 30 of 30 manual cases scored per client under the zero-cost alternative. The deliberate architecture violation is recorded above. This file starts with the live MCP URL.
+- **Outstanding:** Passing GitHub Actions and its screenshot. The push workflow includes tenant isolation and architecture enforcement, which were skipped in run #1. The learner reflection is pending. The remote step-17-done tag is absent, and submission-form completion is unverified.
+
+Overall readiness remains FAIL.
