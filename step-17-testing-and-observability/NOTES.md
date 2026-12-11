@@ -43,11 +43,11 @@ Run #3 for main at 4b4cba9 passed in 6m 37s. GitHub confirmed dependency install
 
 ## Submission readiness
 
-- **Verified:** The fork's remote main at 4b4cba9 includes the current upstream main at 923eb7d. The Step 17 files, CI workflow, both client screenshots, and correlated Cloudflare trace are on the pushed commit. The Step 17 tree tracks example environment files and no local environment or key files.
+- **Verified:** Final commit `caa2076` was pushed successfully. The pushed Step 17 files include the CI workflow, both client screenshots, and the correlated Cloudflare trace. The Step 17 tree tracks example environment files and no local environment or key files.
 - **Verified:** The live MCP endpoint responds with HTTP 401 to an unauthenticated request. The recorded authenticated runs cover both clients, with 30 of 30 manual cases scored per client under the zero-cost alternative. The deliberate architecture violation is recorded above. This file starts with the live MCP URL.
-- **Outstanding:** Include the new CI screenshot and these notes in the fork. The learner reflection is pending, the remote step-17-done tag is absent, and submission-form completion is unverified.
+- **Verified:** GitHub Actions runs #4 and #5 passed. The [passing CI screenshot](evals/github-ci.png) was committed, the learner reflection appears below, and the `step-17-done` tag was pushed.
 
-Technical verification passed. Submission is pending the learner items above.
+Submission-form completion remains unverified.
 
 ## Reflection
 
