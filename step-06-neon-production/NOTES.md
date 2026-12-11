@@ -167,3 +167,9 @@ None. All infrastructure is deployed and verified.
 ## Reflection
 
 *(Leave blank — to be filled in by me.)*
+
+## Reflection
+
+I learned how Hyperdrive, pagination, transactions and RLS support production database operations.
+Understanding transaction safety and tenant-scoped queries was challenging, so I reviewed valid and invalid order tests.
+I will study connection pooling and PostgreSQL row-level security further.

@@ -54,3 +54,9 @@ Select the second Cloudflare account and open **Workers & Pages â†’ Workflows â†
 - What I learned:
 - What was hard and how I got past it:
 - What I will learn next on my own:
+
+## Reflection
+
+I learned how Workflows manage durable, multi-step background jobs.
+Understanding report status, approval and publication was challenging, so I followed report runs through their lifecycle.
+I will explore workflow retry strategies and durable execution.

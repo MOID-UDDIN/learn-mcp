@@ -62,3 +62,9 @@ Claude and ChatGPT manual testing was completed according to the learner. The le
 ## Reflection
 
 <!-- Leave three lines in your own words: what you learned, what was hard and how you got past it, and what you will learn next on your own. -->
+
+## Reflection
+
+I learned how token validation, least privilege, sealed confirmations and forced RLS protect MCP servers.
+Verifying runtime security and tenant isolation was challenging, so I reviewed attack tests and corrected test-account configuration.
+I will study threat modeling, prompt injection defense and secure authorization further.

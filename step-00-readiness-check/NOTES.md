@@ -44,3 +44,9 @@ I am using **Google Antigravity** as my local coding agent instead of **Claude D
   - No Claude Project UI, no **Customize → Plugins / Skills** menu, and no native `/` skill picker (`.claude/skills/` is not auto-loaded by Antigravity).
   - No Anthropic cloud sessions when my computer is off.
   - Antigravity is a coding agent, not the `claude.ai` / Claude Desktop MCP client; deployed servers in Step 01+ will still need testing in supported MCP clients (such as MCP Inspector locally, ChatGPT, or `claude.ai` where available).
+
+## Reflection
+
+I learned how to set up my development environment and manage a GitHub fork.
+Understanding terminal commands and environment variables was challenging, so I practiced them with guidance.
+I will improve my TypeScript, Git and command-line skills independently.

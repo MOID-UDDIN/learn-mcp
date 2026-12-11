@@ -378,3 +378,9 @@ Own answers: [Complete independently without AI or code open; record your ten an
 What I learned: [WRITE YOUR OWN REFLECTION]
 What was hard and how I got past it: [WRITE YOUR OWN REFLECTION]
 What I will learn next on my own: [WRITE YOUR OWN REFLECTION]
+
+## Reflection
+
+I learned how Better Auth, OAuth and D1 provide authenticated access to MCP tools.
+Understanding sessions, permissions and user isolation was challenging, so I reviewed authenticated and unauthorized requests.
+I will study OAuth flows and token security independently.

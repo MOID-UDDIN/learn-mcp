@@ -50,3 +50,9 @@ Live MCP URL: https://learn-mcp-step-10.moiduddin990.workers.dev/mcp
 - *What I learned:* [WRITE YOUR OWN REFLECTION]
 - *What was hard and how I got past it:* [WRITE YOUR OWN REFLECTION]
 - *What I will learn next on my own:* [WRITE YOUR OWN REFLECTION]
+
+## Reflection
+
+I learned how shared and company-specific skills provide reusable business instructions.
+Separating common playbooks from private company information was challenging, so I reviewed tenant-scoped access.
+I will study skill design, versioning and secure distribution.

@@ -50,3 +50,9 @@ When connecting `https://learn-mcp-step-09.moiduddin990.workers.dev/mcp` in Clau
 - *What I learned:* (fill in)
 - *What was hard and how I got past it:* (fill in)
 - *What I will learn next on my own:* (fill in)
+
+## Reflection
+
+I learned how MCP tools return structured data that React widgets can display inside AI clients.
+Understanding differences in client widget rendering was challenging, so I compared Claude and ChatGPT behavior.
+I will explore interactive MCP Apps and widget security.

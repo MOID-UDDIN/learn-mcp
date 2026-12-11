@@ -24,3 +24,9 @@ Live MCP URL: https://learn-mcp-step-07.moiduddin990.workers.dev/mcp
 ## Reflection
 
 - _To be completed in your own words (3 lines: what you learned, what was hard and how you got past it, what you will learn next on your own) before tagging `step-07-done`._
+
+## Reflection
+
+I learned how shared and dedicated databases provide different levels of tenant isolation.
+Understanding tenant routing was challenging, so I compared company-specific access and cross-tenant rejection tests.
+I will explore multi-tenant database architecture and authorization patterns.

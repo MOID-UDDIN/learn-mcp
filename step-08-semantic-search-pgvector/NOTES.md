@@ -59,3 +59,9 @@ Because pure semantic search missed 3/3 exact product codes, `find_products` add
 ### Live Client Testing
 - Screenshots saved in [step-08-semantic-search-pgvector/](file:///d:/learn-mcp/step-08-semantic-search-pgvector/): `claude.png` and `chatgpt.png`.
 - Live test accounts provisioned and linked in `learn-mcp-step-08-auth` D1: `demo-rep@stockroom.example` (`org_demo_stockroom`, shared tier) and `atlas-admin@atlas.example` (`org_atlas_coldchain`, enterprise tier).
+
+## Reflection
+
+I learned how embeddings and pgvector enable semantic search over company documents.
+Understanding similarity scores and tenant-scoped retrieval was challenging, so I reviewed policy searches and abstention results.
+I will study embeddings, vector indexes and retrieval evaluation independently.

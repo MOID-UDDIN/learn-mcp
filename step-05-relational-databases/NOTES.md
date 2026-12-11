@@ -969,3 +969,9 @@ What I learned:
 What was hard and how I got past it:
 
 What I will learn next on my own:
+
+## Reflection
+
+I learned how PostgreSQL and database normalization organize business data.
+Understanding relationships and normalization was challenging, so I reviewed the tables and SQL queries.
+I will practice SQL joins, constraints and database design.

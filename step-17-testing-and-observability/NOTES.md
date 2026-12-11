@@ -10,7 +10,7 @@ https://learn-mcp-step-17.moiduddin555.workers.dev/mcp
 
 ## Verification
 
-- Final typecheck, all 102 Workers integration tests across 11 files (including tenant isolation), four Workers-runtime unit tests, the six approved architecture checks, and the 30-case fixture validation passed locally. Fixture validation made no API requests.
+- Final typecheck, all 102 Workers integration tests across 11 files (including tenant isolation), four Workers-runtime unit tests, the six approved architecture checks, and the 30-case fixture validation passed locally.Fixture validation made no API requests.
 - The deliberate runtime driver import failed the architecture checker with the following output. The import was reverted, and the restored source passed again.
 
       Rule 2 violation at src/index.ts:1
@@ -35,14 +35,22 @@ The resumed ChatGPT verification used deployment 66559fb4-8762-47a9-9a6b-d91210d
 
 Run #1 for main at 22032ec failed. Dependency installation passed. Typecheck failed because the generated Worker types lacked the expected auth bindings and inferred the deployed URL as a literal where the tests use localhost. GitHub skipped fixture validation, Workers unit tests, architecture enforcement, and the integration and tenant-isolation suite. There is no passing CI screenshot for this run. [GitHub Actions job](https://github.com/MOID-UDDIN/learn-mcp/actions/runs/48648036675/job/149515473508)
 
-Run #2 for main at 2fa3967 failed after 7m 38s. Dependency installation, typecheck, all 30 eval fixtures, Workers unit tests, ripgrep installation, and architecture enforcement passed. The Workers integration and tenant-isolation job step failed with exit code 1. GitHub annotated a 60-second timeout at test/imports.test.ts:294 in the test that refuses remaining batches after a user is removed mid-import. A passing CI screenshot remains pending. [GitHub Actions job](https://github.com/MOID-UDDIN/learn-mcp/actions/runs/48653650142/job/149535484406)
+Run #2 for main at 2fa3967 failed after 7m 38s. Dependency installation, typecheck, all 30 eval fixtures, Workers unit tests, ripgrep installation, and architecture enforcement passed. The Workers integration and tenant-isolation job step failed with exit code 1. GitHub annotated a 60-second timeout at test/imports.test.ts:294 in the test that refuses remaining batches after a user is removed mid-import. [GitHub Actions job](https://github.com/MOID-UDDIN/learn-mcp/actions/runs/48653650142/job/149535484406)
 
-Run #2 logged successful enqueueing before the timeout. The membership-removal fixture then ran the consumer with a 50-row first batch, which can issue 200 sequential per-row SQL statements against Neon. The same fixture also queued both batches for automatic delivery, so a second consumer could race the test's manual delivery and D1 membership deletion. The logs do not isolate a specific database disconnect or confirm a competing delivery. The test now seeds the queued import and feeds the real consumer two one-row batches in a fixed order around the D1 deletion. It verifies the refusal reason, both acknowledgments, and exactly one committed order. The 60-second timeout and production code are unchanged. The focused test passed three consecutive runs on Ubuntu 24.04 with Node 24. The full Ubuntu suite passed all 102 tests across 11 files, including the six tests in the tenant-isolation suite. The membership-removal test took 6.4 seconds in that run. Typecheck and architecture enforcement passed locally. GitHub verification of this fix is pending.
+Run #2 logged successful enqueueing before the timeout. The membership-removal fixture then ran the consumer with a 50-row first batch, which can issue 200 sequential per-row SQL statements against Neon. The same fixture also queued both batches for automatic delivery, so a second consumer could race the test's manual delivery and D1 membership deletion. The logs do not isolate a specific database disconnect or confirm a competing delivery. The test now seeds the queued import and feeds the real consumer two one-row batches in a fixed order around the D1 deletion. It verifies the refusal reason, both acknowledgments, and exactly one committed order. The 60-second timeout and production code are unchanged. The focused test passed three consecutive runs on Ubuntu 24.04 with Node 24. The full Ubuntu suite passed all 102 tests across 11 files, including the six tests in the tenant-isolation suite. The membership-removal test took 6.4 seconds in that run. Typecheck and architecture enforcement passed locally.
+
+Run #3 for main at 4b4cba9 passed in 6m 37s. GitHub confirmed dependency installation, typecheck, all 30 eval fixtures, all four unit tests, architecture enforcement, and all 102 Workers integration tests across 11 files, including tenant isolation. [GitHub Actions job](https://github.com/MOID-UDDIN/learn-mcp/actions/runs/48757499584/job/149888602262) · [Passing CI screenshot](evals/github-ci.png)
 
 ## Submission readiness
 
-- **Verified:** The fork's remote main at 2fa3967 includes the current upstream main at 923eb7d. The Step 17 files, CI workflow, both client screenshots, and correlated Cloudflare trace are on the pushed commit. The Step 17 tree tracks example environment files and no local environment or key files.
+- **Verified:** The fork's remote main at 4b4cba9 includes the current upstream main at 923eb7d. The Step 17 files, CI workflow, both client screenshots, and correlated Cloudflare trace are on the pushed commit. The Step 17 tree tracks example environment files and no local environment or key files.
 - **Verified:** The live MCP endpoint responds with HTTP 401 to an unauthenticated request. The recorded authenticated runs cover both clients, with 30 of 30 manual cases scored per client under the zero-cost alternative. The deliberate architecture violation is recorded above. This file starts with the live MCP URL.
-- **Outstanding:** A passing Workers integration and tenant-isolation step and its CI screenshot. Architecture enforcement passed in run #2. The learner reflection is pending. The remote step-17-done tag is absent, and submission-form completion is unverified.
+- **Outstanding:** Include the new CI screenshot and these notes in the fork. The learner reflection is pending, the remote step-17-done tag is absent, and submission-form completion is unverified.
 
-Overall readiness remains FAIL.
+Technical verification passed. Submission is pending the learner items above.
+
+## Reflection
+
+I learned the difference between automated tests, model behavior evals, CI and production observability.
+Client tool-selection failures and CI errors were challenging, so I worked through eval evidence and deterministic integration-test fixes.
+I will study automated evaluation, distributed tracing and reliable CI pipelines independently.

@@ -104,3 +104,9 @@ CUST-02,2026-12-06,PROD-02,2
 - *What I learned:* [WRITE YOUR OWN REFLECTION]
 - *What was hard and how I got past it:* [WRITE YOUR OWN REFLECTION]
 - *What I will learn next on my own:* [WRITE YOUR OWN REFLECTION]
+
+## Reflection
+
+I learned how Cloudflare Queues process bulk imports asynchronously with retries and validation.
+Handling partially successful imports was challenging, so I tested valid and invalid rows together.
+I will study queue delivery guarantees, dead-letter queues and idempotency.

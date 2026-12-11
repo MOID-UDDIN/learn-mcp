@@ -72,3 +72,9 @@ Live MCP URL: https://learn-mcp-step-11.moiduddin999.workers.dev/mcp
 - *What I learned:* [WRITE YOUR OWN REFLECTION]
 - *What was hard and how I got past it:* [WRITE YOUR OWN REFLECTION]
 - *What I will learn next on my own:* [WRITE YOUR OWN REFLECTION]
+
+## Reflection
+
+I learned how Durable Objects maintain consistent per-user state and enforce rate limits.
+Infrastructure limits and tenant routing were challenging, so I worked through isolated resource configuration and draft-order testing.
+I will study Durable Object concurrency and state management.

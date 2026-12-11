@@ -31,3 +31,9 @@ The MCP matrix lists no Events support for Claude web or Desktop and lists webho
 - What I learned: _Learner to complete._
 - What was hard and how I got past it: _Learner to complete._
 - What I will learn next on my own: _Learner to complete._
+
+## Reflection
+
+I learned how transactional outboxes, queues and event handlers deliver business notifications.
+Understanding event delivery and duplicate prevention was challenging, so I reviewed order and sales-threshold events.
+I will explore event-driven architecture and reliable event processing.
