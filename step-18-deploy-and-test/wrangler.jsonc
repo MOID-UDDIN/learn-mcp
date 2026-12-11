@@ -1,0 +1,121 @@
+// Step 18 resource names for the upcoming cf mode configuration.
+// Append auth, settings, order-imports, order-imports-dlq, events, events-dlq,
+// generate-sales-report, hyperdrive-shared or hyperdrive-enterprise to the Worker prefix.
+// Mode        Worker prefix               Shared Neon branch   Dedicated Neon branch
+// Dev         learn-mcp-step-18-dev       step-18-dev          step-18-dev-enterprise
+// Staging     learn-mcp-step-18-staging   step-18-staging      step-18-staging-enterprise
+// Production  learn-mcp-step-18           step-18              step-18-enterprise
+// Test Neon branches: step-18-test and step-18-test-enterprise.
+// Register separate OAuth origins for each mode during configuration.
+// Keep Durable Object, Workers AI and other binding keys stable in the code.
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "learn-mcp-step-18",
+  "account_id": "REPLACE_STEP_18_CLOUDFLARE_ACCOUNT_ID",
+  "main": "src/index.ts",
+  "observability": {
+    "enabled": true,
+    "logs": {
+      "enabled": true
+    },
+    "traces": {
+      "enabled": true
+    }
+  },
+  "compatibility_date": "2026-12-11",
+  "d1_databases": [
+    {
+      "binding": "AUTH_DB",
+      "database_name": "learn-mcp-step-18-auth",
+      "database_id": "REPLACE_STEP_18_PRODUCTION_D1_AUTH_ID"
+    }
+  ],
+  "kv_namespaces": [
+    {
+      "binding": "SETTINGS_KV",
+      "id": "REPLACE_STEP_18_PRODUCTION_KV_SETTINGS_ID"
+    }
+  ],
+  "hyperdrive": [
+    {
+      "binding": "HYPERDRIVE",
+      "id": "REPLACE_STEP_18_PRODUCTION_HYPERDRIVE_SHARED_ID"
+    },
+    {
+      "binding": "HYPERDRIVE_ENTERPRISE",
+      "id": "REPLACE_STEP_18_PRODUCTION_HYPERDRIVE_ENTERPRISE_ID"
+    }
+  ],
+  "ai": {
+    "binding": "AI"
+  },
+  "durable_objects": {
+    "bindings": [
+      {
+        "name": "USER_STATE",
+        "class_name": "UserState"
+      },
+      {
+        "name": "COMPANY_EVENTS",
+        "class_name": "CompanyEvents"
+      }
+    ]
+  },
+  "migrations": [
+    {
+      "tag": "v1",
+      "new_sqlite_classes": [
+        "UserState",
+        "CompanyEvents"
+      ]
+    }
+  ],
+  "queues": {
+    "producers": [
+      {
+        "binding": "ORDER_IMPORTS_QUEUE",
+        "queue": "learn-mcp-step-18-order-imports"
+      },
+      {
+        "binding": "EVENTS_QUEUE",
+        "queue": "learn-mcp-step-18-events"
+      }
+    ],
+    "consumers": [
+      {
+        "queue": "learn-mcp-step-18-order-imports",
+        "max_batch_size": 10,
+        "max_batch_timeout": 5,
+        "max_retries": 3,
+        "dead_letter_queue": "learn-mcp-step-18-order-imports-dlq"
+      },
+      {
+        "queue": "learn-mcp-step-18-order-imports-dlq",
+        "max_batch_size": 10,
+        "max_batch_timeout": 5,
+        "max_retries": 1
+      },
+      {
+        "queue": "learn-mcp-step-18-events",
+        "max_batch_size": 10,
+        "max_retries": 3,
+        "dead_letter_queue": "learn-mcp-step-18-events-dlq"
+      }
+    ]
+  },
+  "triggers": {
+    "crons": [
+      "*/2 * * * *"
+    ]
+  },
+  "workflows": [
+    {
+      "binding": "SALES_REPORT",
+      "name": "learn-mcp-step-18-generate-sales-report",
+      "class_name": "GenerateSalesReport"
+    }
+  ],
+  "vars": {
+    "BETTER_AUTH_URL": "https://learn-mcp-step-18-production.invalid"
+  }
+}

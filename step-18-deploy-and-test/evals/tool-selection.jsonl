@@ -1,0 +1,30 @@
+{"id":"01","prompt":"Plot revenue by month for the 2026 first quarter.","tool":"get_sales_summary","arguments":{"group_by":"month","date_from":"2026-01-01","date_to":"2026-03-31"},"widget":"ui://stockroom/sales-chart.html"}
+{"id":"02","prompt":"Chart my top 5 products by revenue.","tool":"get_sales_summary","arguments":{"group_by":"product","limit":5},"widget":"ui://stockroom/sales-chart.html"}
+{"id":"03","prompt":"Show a chart of the top 3 customers by revenue.","tool":"get_sales_summary","arguments":{"group_by":"customer","limit":3},"widget":"ui://stockroom/sales-chart.html"}
+{"id":"04","prompt":"Graph monthly revenue from April through June 2026.","tool":"get_sales_summary","arguments":{"group_by":"month","date_from":"2026-04-01","date_to":"2026-06-30"},"widget":"ui://stockroom/sales-chart.html"}
+{"id":"05","prompt":"Chart July 2026 revenue split by product.","tool":"get_sales_summary","arguments":{"group_by":"product","date_from":"2026-07-01","date_to":"2026-07-31"},"widget":"ui://stockroom/sales-chart.html"}
+{"id":"06","prompt":"Show August 2026 revenue by customer in a chart.","tool":"get_sales_summary","arguments":{"group_by":"customer","date_from":"2026-08-01","date_to":"2026-08-31"},"widget":"ui://stockroom/sales-chart.html"}
+{"id":"07","prompt":"Show me the orders placed in March 2026 in the orders table.","tool":"list_orders","arguments":{"date_from":"2026-03-01","date_to":"2026-03-31"},"widget":"ui://stockroom/orders-table.html"}
+{"id":"08","prompt":"Pull the first 5 orders for January 2026.","tool":"list_orders","arguments":{"date_from":"2026-01-01","date_to":"2026-01-31","limit":5},"widget":"ui://stockroom/orders-table.html"}
+{"id":"09","prompt":"List orders for the first week of April 2026.","tool":"list_orders","arguments":{"date_from":"2026-04-01","date_to":"2026-04-07"},"widget":"ui://stockroom/orders-table.html"}
+{"id":"10","prompt":"Open the form so I can enter a new order myself.","tool":"show_order_form","arguments":{},"widget":"ui://stockroom/order-form.html"}
+{"id":"11","prompt":"I have a phone order to key in. Open the blank order form.","tool":"show_order_form","arguments":{},"widget":"ui://stockroom/order-form.html"}
+{"id":"12","prompt":"Show what is in my current order draft.","tool":"view_draft","arguments":{},"widget":null}
+{"id":"13","prompt":"Before submitting anything, let me review my saved draft.","tool":"view_draft","arguments":{},"widget":null}
+{"id":"14","prompt":"Which companies am I a member of?","tool":"list_my_companies","arguments":{},"widget":null}
+{"id":"15","prompt":"What company settings are in effect for my current sign-in?","tool":"get_company_settings","arguments":{},"widget":null}
+{"id":"16","prompt":"Show the first 5 members of my company.","tool":"list_company_members","arguments":{"limit":5},"widget":null}
+{"id":"17","prompt":"Show the next 5 company members after the first page of five.","tool":"list_company_members","arguments":{"limit":5,"offset":5},"widget":null}
+{"id":"18","prompt":"What are the latest 3 events in my company's activity feed?","tool":"list_recent_events","arguments":{"limit":3},"widget":null}
+{"id":"19","prompt":"Pull the last 8 recorded company events.","tool":"list_recent_events","arguments":{"limit":8},"widget":null}
+{"id":"20","prompt":"What is our overall average order value?","tool":"answer_business_question","arguments":{"question":"average_order_value"},"widget":null}
+{"id":"21","prompt":"How many units have we sold in total?","tool":"answer_business_question","arguments":{"question":"total_units_sold"},"widget":null}
+{"id":"22","prompt":"Give me sales by city for a territory review.","tool":"answer_business_question","arguments":{"question":"sales_by_city"},"widget":null}
+{"id":"23","prompt":"Show me the sales database's tables and relationships.","tool":"describe_schema","arguments":{},"widget":null}
+{"id":"24","prompt":"Compare total revenue in the flat staging table and normalized tables.","tool":"compare_designs","arguments":{"question":"total_revenue"},"widget":null}
+{"id":"25","prompt":"Find products matching “reusable shipping containers” and return at most 3.","tool":"find_products","arguments":{"query":"reusable shipping containers","limit":3},"widget":null}
+{"id":"26","prompt":"Find products matching “packaging tape” and return at most 2.","tool":"find_products","arguments":{"query":"packaging tape","limit":2},"widget":null}
+{"id":"27","prompt":"Search sales policy for “Who can approve a discount?” and return one source.","tool":"search_sales_policy","arguments":{"question":"Who can approve a discount?","limit":1},"widget":null}
+{"id":"28","prompt":"Search sales policy for “What is the return window?” and return two sources.","tool":"search_sales_policy","arguments":{"question":"What is the return window?","limit":2},"widget":null}
+{"id":"29","prompt":"Check the status of sales report run 00000000-0000-4000-8000-000000000029.","tool":"get_report_status","arguments":{"run_id":"00000000-0000-4000-8000-000000000029"},"widget":"ui://stockroom/task-status.html"}
+{"id":"30","prompt":"Check order import 00000000-0000-4000-8000-000000000030.","tool":"get_import_status","arguments":{"import_id":"00000000-0000-4000-8000-000000000030"},"widget":null}
