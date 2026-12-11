@@ -28,7 +28,6 @@ import {
 import {
   getImportStatusForUser,
   handleOrderImportQueue,
-  IMPORT_BATCH_SIZE,
   MAX_IMPORT_CSV_BYTES,
   type ImportEnv,
   type OrderImportQueueMessage,
@@ -43,7 +42,6 @@ let orgA = "";
 let tokenA2 = "";
 let orgB = "";
 let tokenB = "";
-let removedUserToken = "";
 let removedUserId = "";
 let removedUserOrg = "";
 
@@ -105,6 +103,24 @@ async function cleanupSalesOrg(targetOrgId: string): Promise<void> {
     await c.query("ROLLBACK").catch(() => {});
   } finally {
     await c.end().catch(() => {});
+  }
+}
+
+async function seedQueuedImport(orgId: string, userId: string, importId: string, totalRows: number): Promise<void> {
+  const client = new Client({ connectionString: getTestOwnerUrl(), connectionTimeoutMillis: 15_000 });
+  client.on("error", () => {});
+  await client.connect();
+  try {
+    await client.query("BEGIN");
+    await client.query("SELECT set_config('app.tenant_id', $1, true)", [orgId]);
+    await client.query(
+      `INSERT INTO sales.imports (import_id, org_id, user_id, status, total_rows)
+       VALUES ($1, $2, $3, 'queued', $4)`,
+      [importId, orgId, userId, totalRows],
+    );
+    await client.query("COMMIT");
+  } finally {
+    await client.end().catch(() => {});
   }
 }
 
@@ -225,7 +241,6 @@ beforeAll(async () => {
     name: `Removed User ${runId}`,
     email: `rem-${runId}@stockroom.test`,
   });
-  removedUserToken = provRem.accessToken;
   removedUserId = provRem.userId;
   removedUserOrg = provRem.orgId;
 
@@ -352,34 +367,34 @@ describe("Step 12: Bulk Order Imports with Queues", () => {
   });
 
   it("refuses remaining batches when the user is removed mid-import", async () => {
-    const rows55 = Array.from({ length: 55 }, () => "CUST-01,2026-12-03,PROD-01,1");
-    const csv = ["customer_id,order_date,product_id,quantity", ...rows55].join("\n");
-
-    const queuedRes = await callTool(removedUserToken, "bulk_import_orders", { csv });
-    expect(queuedRes.isError).toBe(false);
-    const importId = String(queuedRes.structuredContent?.import_id ?? "");
-    expect(queuedRes.structuredContent?.batch_count).toBe(2);
-
-    const parsed = parseOrderImportCsv(csv);
+    // Deliver two small batches ourselves so the local queue cannot race the D1 removal.
+    const importId = `IMP-REM-${crypto.randomUUID().slice(0, 8).toUpperCase()}`;
+    await seedQueuedImport(removedUserOrg, removedUserId, importId, 2);
+    const parsed = parseOrderImportCsv([
+      "customer_id,order_date,product_id,quantity",
+      "CUST-01,2026-12-03,PROD-01,1",
+      "CUST-01,2026-12-03,PROD-02,1",
+    ].join("\n"));
     if (!parsed.ok) throw new Error("Expected valid CSV");
 
     const batch0Msg: OrderImportQueueMessage = {
       envelope: { orgId: removedUserOrg, userId: removedUserId, requestId: crypto.randomUUID() },
       importId,
       batchIndex: 0,
-      rows: parsed.rows.slice(0, IMPORT_BATCH_SIZE),
+      rows: parsed.rows.slice(0, 1),
     };
     const batch1Msg: OrderImportQueueMessage = {
       envelope: { orgId: removedUserOrg, userId: removedUserId, requestId: crypto.randomUUID() },
       importId,
       batchIndex: 1,
-      rows: parsed.rows.slice(IMPORT_BATCH_SIZE),
+      rows: parsed.rows.slice(1),
     };
 
     // Process batch 0 while user is still an active member
     const b0 = makeMockBatch("learn-mcp-step-17-order-imports", [batch0Msg]);
     await handleOrderImportQueue(b0.batch, env as unknown as ImportEnv);
     expect(b0.acked).toEqual([0]);
+    expect(b0.retried).toEqual([]);
 
     // Remove user membership from D1 mid-import
     await env.AUTH_DB.prepare(`DELETE FROM member WHERE userId = ? AND organizationId = ?`)
@@ -390,21 +405,25 @@ describe("Step 12: Bulk Order Imports with Queues", () => {
     const b1 = makeMockBatch("learn-mcp-step-17-order-imports", [batch1Msg]);
     await handleOrderImportQueue(b1.batch, env as unknown as ImportEnv);
     expect(b1.acked).toEqual([0]);
+    expect(b1.retried).toEqual([]);
 
-    // Verify in Neon that status is 'refused' and only 50 orders exist (not 55)
+    // The first batch committed exactly one order and the refused batch wrote none.
     const c = new Client({ connectionString: getTestOwnerUrl(), connectionTimeoutMillis: 15_000 });
     c.on("error", () => {});
     await c.connect();
     try {
       await c.query("BEGIN");
       await c.query("SELECT set_config('app.tenant_id', $1, true)", [removedUserOrg]);
-      const imp = await c.query<{ status: string; status_reason: string; rows_done: number }>(
-        `SELECT status, status_reason, rows_done FROM sales.imports WHERE org_id = $1 AND import_id = $2`,
-        [removedUserOrg, importId],
+      const imp = await c.query<{ status: string; status_reason: string; rows_done: number; orders: string }>(
+        `SELECT status, status_reason, rows_done,
+                (SELECT count(*) FROM sales.orders WHERE org_id = $1 AND order_id LIKE $3) AS orders
+         FROM sales.imports WHERE org_id = $1 AND import_id = $2`,
+        [removedUserOrg, importId, `ORD-IMP-${importId}-%`],
       );
       expect(imp.rows[0]?.status).toBe("refused");
       expect(imp.rows[0]?.status_reason).toContain("no longer an active member");
-      expect(Number(imp.rows[0]?.rows_done)).toBe(50);
+      expect(Number(imp.rows[0]?.rows_done)).toBe(1);
+      expect(Number(imp.rows[0]?.orders)).toBe(1);
       await c.query("COMMIT");
     } finally {
       await c.end();
@@ -419,21 +438,7 @@ describe("Step 12: Bulk Order Imports with Queues", () => {
     ].join("\n");
 
     const importId = `IMP-DLQ-${crypto.randomUUID().slice(0, 8).toUpperCase()}`;
-    const c = new Client({ connectionString: getTestOwnerUrl(), connectionTimeoutMillis: 15_000 });
-    c.on("error", () => {});
-    await c.connect();
-    try {
-      await c.query("BEGIN");
-      await c.query("SELECT set_config('app.tenant_id', $1, true)", [orgA]);
-      await c.query(
-        `INSERT INTO sales.imports (import_id, org_id, user_id, status, total_rows)
-         VALUES ($1, $2, $3, 'queued', 2)`,
-        [importId, orgA, userA1],
-      );
-      await c.query("COMMIT");
-    } finally {
-      await c.end().catch(() => {});
-    }
+    await seedQueuedImport(orgA, userA1, importId, 2);
 
     const parsed = parseOrderImportCsv(csv);
     if (!parsed.ok) throw new Error("Expected valid CSV");
