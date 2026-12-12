@@ -1,0 +1,14 @@
+{
+  "staging": {
+    "d1": "73d2f606-d62c-4550-ae35-3350032fef13",
+    "kv": "6b2e37302a3c4ea388cf7d18a18d948b",
+    "shared": "50445bad54c44da18d4af21f78dd8df5",
+    "enterprise": "c3d83721caab438b83183d211265e58e"
+  },
+  "production": {
+    "d1": "11054104-5498-46f9-bdcd-299117c0fad3",
+    "kv": "08744042e9fd4acea941ff339ae8ac10",
+    "shared": "6ed5e6a8f6b942bd84b3c24e27f82292",
+    "enterprise": "65564485601e447ea039da1079052743"
+  }
+}

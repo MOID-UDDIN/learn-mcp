@@ -13,6 +13,8 @@ import { createRequire } from "node:module";
 import { readFile } from "node:fs/promises";
 import { resolve, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
+import { execFile } from "node:child_process";
+import { promisify } from "node:util";
 
 const __dir = dirname(fileURLToPath(import.meta.url));
 const require = createRequire(import.meta.url);
@@ -85,6 +87,23 @@ async function embedViaWorkersAiRest(texts) {
   const vectors = json.result?.data;
   if (!Array.isArray(vectors) || vectors.length !== texts.length) {
     throw new Error(`Workers AI returned ${vectors?.length ?? 0} vectors for ${texts.length} texts.`);
+  }
+  return vectors.map(validateVector);
+}
+
+async function embedDemoTexts(texts) {
+  if (texts.length === 0) return [];
+  if (!process.argv.includes("--cloudflare-cli")) return embedViaWorkersAiRest(texts);
+
+  const cli = resolve(__dir, "../node_modules/cf/bin/cf");
+  const { stdout } = await promisify(execFile)(process.execPath, [
+    cli, "ai", "run", EMBEDDING_MODEL, "--mode", "dev",
+    "--body", JSON.stringify({ text: texts }),
+  ], { timeout: 90_000, maxBuffer: 8 * 1024 * 1024, windowsHide: true });
+  const json = JSON.parse(stdout);
+  const vectors = json.data ?? json.result?.data;
+  if (!Array.isArray(vectors) || vectors.length !== texts.length) {
+    throw new Error("Unexpected Workers AI embedding response.");
   }
   return vectors.map(validateVector);
 }
@@ -172,7 +191,7 @@ async function seedCompanyData(sharedUrl, enterpriseUrl, company) {
       }
     }
 
-    const passageVectors = await embedViaWorkersAiRest(allPassages.map((p) => p.content));
+    const passageVectors = await embedDemoTexts(allPassages.map((p) => p.content));
 
     await client.query("BEGIN");
     await client.query("SELECT set_config('app.tenant_id', $1, true)", [company.orgId]);
@@ -206,7 +225,7 @@ async function seedCompanyData(sharedUrl, enterpriseUrl, company) {
     );
     if (prodRes.rows.length > 0) {
       const prodTexts = prodRes.rows.map((r) => `${r.name}: ${r.description}`);
-      const prodVectors = await embedViaWorkersAiRest(prodTexts);
+      const prodVectors = await embedDemoTexts(prodTexts);
       for (let i = 0; i < prodRes.rows.length; i++) {
         await client.query(
           `UPDATE sales.products SET description_embedding = $1::vector WHERE org_id = $2 AND product_id = $3`,
@@ -230,18 +249,10 @@ async function seedCompanyData(sharedUrl, enterpriseUrl, company) {
 async function main() {
   await loadDevVars();
   const targetEnv = (process.env.TARGET_ENV ?? "dev").toLowerCase();
-  const sharedUrl =
-    targetEnv === "test"
-      ? process.env.TEST_OWNER_DATABASE_URL
-      : targetEnv === "prod"
-        ? process.env.PROD_OWNER_DATABASE_URL
-        : process.env.DEV_OWNER_DATABASE_URL;
-  const enterpriseUrl =
-    targetEnv === "test"
-      ? process.env.TEST_ENTERPRISE_OWNER_DATABASE_URL
-      : targetEnv === "prod"
-        ? process.env.PROD_ENTERPRISE_OWNER_DATABASE_URL
-        : process.env.DEV_ENTERPRISE_OWNER_DATABASE_URL;
+  if (!["dev", "test", "staging", "prod"].includes(targetEnv)) throw new Error("Set a valid TARGET_ENV.");
+  const key = targetEnv.toUpperCase();
+  const sharedUrl = process.env[`${key}_OWNER_DATABASE_URL`];
+  const enterpriseUrl = process.env[`${key}_ENTERPRISE_OWNER_DATABASE_URL`];
 
   if (!sharedUrl || !enterpriseUrl) {
     throw new Error(`Missing shared or enterprise owner URL for TARGET_ENV=${targetEnv}`);

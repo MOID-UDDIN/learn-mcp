@@ -75,8 +75,13 @@ if (!ownerTestUrl) {
   );
 }
 
-const connectorEnterpriseUrl = vars["TEST_ENTERPRISE_DATABASE_URL"] ?? connectorTestUrl;
-const ownerEnterpriseUrl = vars["TEST_ENTERPRISE_OWNER_DATABASE_URL"] ?? ownerTestUrl;
+const connectorEnterpriseUrl = vars["TEST_ENTERPRISE_DATABASE_URL"];
+const ownerEnterpriseUrl = vars["TEST_ENTERPRISE_OWNER_DATABASE_URL"];
+
+if (!connectorEnterpriseUrl || !ownerEnterpriseUrl || connectorEnterpriseUrl === connectorTestUrl ||
+    ownerEnterpriseUrl === ownerTestUrl) {
+  throw new Error("Provide distinct shared and enterprise test branch credentials.");
+}
 
 const betterAuthSecret = vars["BETTER_AUTH_SECRET"] ?? "test-only-placeholder-secret-32x";
 const betterAuthUrl = vars["BETTER_AUTH_URL"] ?? "http://localhost:8787";
@@ -90,7 +95,7 @@ process.env["CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE_ENTERPRISE
 export default defineConfig({
   plugins: [
     cloudflareTest({
-      wrangler: { configPath: "./wrangler.jsonc" },
+      config: true,
       remoteBindings: false,
       miniflare: {
         hyperdrives: {

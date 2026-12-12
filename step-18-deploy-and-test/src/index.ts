@@ -165,9 +165,18 @@ const AnswerBusinessQuestionInputSchema = z.object({
     .describe("Optional inclusive end date filter (YYYY-MM-DD)."),
 });
 
+// Fixed business queries return scalar SQL values. PostgreSQL preserves
+// NUMERIC and large integer precision by returning those values as strings.
+const BusinessQueryRowSchema = z.record(z.string(), z.union([
+  z.string().describe("Text or a PostgreSQL number represented as a string to preserve precision."),
+  z.number(),
+  z.null(),
+]));
+type BusinessQueryRow = z.infer<typeof BusinessQueryRowSchema>;
+
 const AnswerBusinessQuestionOutputSchema = z.object({
   question: BusinessQuestionEnum,
-  rows: z.array(z.record(z.string(), z.unknown())),
+  rows: z.array(BusinessQueryRowSchema),
   count: z.number().int().min(0),
   date_from: z.string().optional(),
   date_to: z.string().optional(),
@@ -206,12 +215,12 @@ const CompareDesignsInputSchema = z.object({
 const CompareDesignsOutputSchema = z.object({
   question: BusinessQuestionEnum,
   flat_result: z.object({
-    rows: z.array(z.record(z.string(), z.unknown())),
+    rows: z.array(BusinessQueryRowSchema),
     row_count: z.number().int(),
     anomalies: z.array(z.string()),
   }),
   normalized_result: z.object({
-    rows: z.array(z.record(z.string(), z.unknown())),
+    rows: z.array(BusinessQueryRowSchema),
     row_count: z.number().int(),
   }),
   revenue_delta_note: z.string(),
@@ -266,12 +275,19 @@ const OrderSummarySchema = z.object({
   order_total: z.string(),
 });
 
+const OrderFiltersSchema = ListOrdersInputSchema.pick({
+  date_from: true,
+  date_to: true,
+  customer_id: true,
+  product_id: true,
+}).strict();
+
 const ListOrdersOutputSchema = z.object({
   orders: z.array(OrderSummarySchema),
   count: z.number().int(),
   has_more: z.boolean(),
   next_cursor: z.string().optional(),
-  filters_applied: z.record(z.string(), z.unknown()),
+  filters_applied: OrderFiltersSchema,
 });
 
 const GetSalesSummaryInputSchema = z.object({
@@ -299,7 +315,7 @@ const GetSalesSummaryInputSchema = z.object({
 
 const GetSalesSummaryOutputSchema = z.object({
   group_by: z.enum(["month", "product", "customer"]),
-  rows: z.array(z.record(z.string(), z.unknown())),
+  rows: z.array(BusinessQueryRowSchema),
   count: z.number().int(),
   date_from: z.string().optional(),
   date_to: z.string().optional(),
@@ -376,20 +392,22 @@ const AddToDraftInputSchema = z.object({
     .describe("Line items to add to the draft order (quantities for matching product_ids are combined)."),
 });
 
+const NullableTextSchema = z.union([z.string().describe("Value when available."), z.null()]);
+
 const DraftOrderOutputSchema = z.object({
   has_draft: z.boolean(),
-  draft_id: z.string().nullable(),
-  order_id: z.string().nullable(),
-  customer_id: z.string().nullable(),
-  order_date: z.string().nullable(),
+  draft_id: NullableTextSchema,
+  order_id: NullableTextSchema,
+  customer_id: NullableTextSchema,
+  order_date: NullableTextSchema,
   items: z.array(DraftItemSchema),
   item_count: z.number().int(),
-  updated_at: z.string().nullable(),
+  updated_at: NullableTextSchema,
 });
 
 const ClearDraftOutputSchema = z.object({
   cleared: z.boolean(),
-  draft_id: z.string().nullable(),
+  draft_id: NullableTextSchema,
 });
 
 const SubmitDraftOutputSchema = CreateOrderOutputSchema.extend({
@@ -1231,7 +1249,7 @@ function createServer(): McpServer {
       try {
         const { text, values } = buildQuery(question, auth.orgId, limit, date_from, date_to);
         const rows = await forTenantContext(getRequestStore().env, auth, (c) =>
-          c.query<Record<string, unknown>>(text, values as unknown[]).then(r => r.rows)
+          c.query<BusinessQueryRow>(text, values).then(r => r.rows)
         );
         const payload = {
           question,
@@ -1273,8 +1291,8 @@ function createServer(): McpServer {
         const flatQ = buildFlatQuery(question, auth.orgId);
         const normQ = buildQuery(question, auth.orgId, 10, undefined, undefined);
         const [flatRows, normRows] = await forTenantContext(getRequestStore().env, auth, async (c) => {
-          const f = await c.query<Record<string, unknown>>(flatQ.text, flatQ.values as unknown[]);
-          const n = await c.query<Record<string, unknown>>(normQ.text, normQ.values as unknown[]);
+          const f = await c.query<BusinessQueryRow>(flatQ.text, flatQ.values);
+          const n = await c.query<BusinessQueryRow>(normQ.text, normQ.values);
           return [f.rows, n.rows] as const;
         });
         const anomalies = flatAnomalies(question);
@@ -1409,7 +1427,7 @@ function createServer(): McpServer {
           ? btoa(`${lastRow.order_date}|${lastRow.order_id}`)
           : undefined;
 
-        const filters_applied: Record<string, unknown> = {};
+        const filters_applied: z.infer<typeof OrderFiltersSchema> = {};
         if (date_from) filters_applied.date_from = date_from;
         if (date_to) filters_applied.date_to = date_to;
         if (customer_id) filters_applied.customer_id = customer_id;
@@ -1477,7 +1495,7 @@ function createServer(): McpServer {
         const { text, values } = buildQuery(question, liveAuth.orgId, limit, date_from, date_to);
 
         const rows = await forTenantContext(getRequestStore().env, liveAuth, (c) =>
-          c.query<Record<string, unknown>>(text, values as unknown[]).then(r => r.rows)
+          c.query<BusinessQueryRow>(text, values).then(r => r.rows)
         );
 
         // Compute total revenue from the result rows
@@ -2503,7 +2521,7 @@ function createServer(): McpServer {
       outputSchema: z.object({
         import_id: z.string(),
         status: z.string(),
-        status_reason: z.string().nullable(),
+        status_reason: NullableTextSchema,
         total_rows: z.number(),
         rows_done: z.number(),
         rows_failed: z.number(),
@@ -2516,7 +2534,7 @@ function createServer(): McpServer {
         ),
         failed_rows_truncated: z.boolean(),
         created_at: z.string(),
-        finished_at: z.string().nullable(),
+        finished_at: NullableTextSchema,
       }),
       _meta: { securitySchemes: [{ type: "oauth2", scopes: ["sales:read"] }] },
       annotations: {

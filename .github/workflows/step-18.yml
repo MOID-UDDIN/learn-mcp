@@ -1,0 +1,178 @@
+name: Step 18 verification and release
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: step18-workflow-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    if: github.repository == 'MOID-UDDIN/learn-mcp'
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: step-18-deploy-and-test
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: step-18-deploy-and-test/package-lock.json
+      - run: npm ci
+      - run: npm run build:widgets
+      - run: npm run typecheck
+      - run: npm run test:unit
+      - run: sudo apt-get update && sudo apt-get install -y ripgrep
+      - run: bash scripts/check-architecture.sh
+      - run: npm run evals -- --validate
+      - run: npm run eval:retrieval
+        env:
+          USE_TEST_EMBEDDER: '1'
+      - name: Workers integration tests including tenant isolation
+        env:
+          STEP18_TEST_DATABASES: ${{ secrets.STEP18_TEST_DATABASES }}
+        run: |
+          test -n "$STEP18_TEST_DATABASES"
+          umask 077
+          printf '%s\n' "$STEP18_TEST_DATABASES" > .env.neon
+          trap 'rm -f .env.neon' EXIT
+          npm test
+
+  build:
+    needs: verify
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: step-18-deploy-and-test
+    outputs:
+      staging: ${{ steps.pack.outputs.staging }}
+      production: ${{ steps.pack.outputs.production }}
+    env:
+      CF_SEND_TELEMETRY: 'false'
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+      - run: npm ci
+      - run: node scripts/check-release-resources.mjs
+      - run: npm run build:widgets
+      - name: Build and record both mode-specific outputs
+        id: pack
+        run: |
+          mkdir -p "$RUNNER_TEMP/step18-release"
+          for mode in staging production; do
+            rm -rf .cloudflare/output
+            npx --no-install cf build --mode "$mode"
+            npx --no-install cf deploy --mode "$mode" --prebuilt --dry-run
+            archive="$RUNNER_TEMP/step18-release/$mode.tar.gz"
+            tar -czf "$archive" .cloudflare/output
+            printf '%s=%s\n' "$mode" "$(sha256sum "$archive" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+          done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: step18-release-${{ github.sha }}-${{ github.run_id }}
+          path: ${{ runner.temp }}/step18-release/*.tar.gz
+          if-no-files-found: error
+          retention-days: 14
+
+  staging:
+    needs: build
+    runs-on: ubuntu-latest
+    environment: step18-staging
+    concurrency:
+      group: step18-staging
+      cancel-in-progress: false
+    defaults:
+      run:
+        working-directory: step-18-deploy-and-test
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+      - run: npm ci
+      - uses: actions/download-artifact@v4
+        with:
+          name: step18-release-${{ github.sha }}-${{ github.run_id }}
+          path: ${{ runner.temp }}/step18-release
+      - name: Verify staging artifact and deploy
+        env:
+          EXPECTED_SHA256: ${{ needs.build.outputs.staging }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          BETTER_AUTH_SECRET: ${{ secrets.BETTER_AUTH_SECRET }}
+          CONFIRMATION_SECRET: ${{ secrets.CONFIRMATION_SECRET }}
+          CF_SEND_TELEMETRY: 'false'
+        run: |
+          test -n "$CLOUDFLARE_API_TOKEN"
+          archive="$RUNNER_TEMP/step18-release/staging.tar.gz"
+          printf '%s  %s\n' "$EXPECTED_SHA256" "$archive" | sha256sum --check --strict
+          tar -xzf "$archive"
+          npm run deploy:staging
+      - name: Authenticated staging tenant isolation
+        env:
+          STEP18_STAGING_TENANTS: ${{ secrets.STEP18_STAGING_TENANTS }}
+          STEP18_DEV_TOKEN: ${{ secrets.STEP18_DEV_TOKEN }}
+        run: node scripts/staging-isolation.mjs
+      - name: Compare candidate against approved Anthropic eval baseline
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          EVAL_MCP_TOKEN: ${{ secrets.EVAL_MCP_TOKEN }}
+          EVAL_MODEL: ${{ vars.EVAL_MODEL }}
+          EVAL_FIXTURE_REVISION: ${{ vars.EVAL_FIXTURE_REVISION }}
+          EVAL_BASELINE: ${{ vars.EVAL_BASELINE }}
+          EVAL_MCP_URL: https://learn-mcp-step-18-staging.moiduddin555.workers.dev/mcp
+        run: node scripts/eval-release.mjs
+
+  production:
+    needs: [build, staging]
+    runs-on: ubuntu-latest
+    environment: step18-production
+    permissions:
+      actions: read
+      contents: read
+    concurrency:
+      group: step18-production
+      cancel-in-progress: false
+    defaults:
+      run:
+        working-directory: step-18-deploy-and-test
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+      - run: npm ci
+      - uses: actions/download-artifact@v4
+        with:
+          name: step18-release-${{ github.sha }}-${{ github.run_id }}
+          path: ${{ runner.temp }}/step18-release
+      - name: Verify production artifact and deploy
+        env:
+          EXPECTED_SHA256: ${{ needs.build.outputs.production }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          BETTER_AUTH_SECRET: ${{ secrets.BETTER_AUTH_SECRET }}
+          CONFIRMATION_SECRET: ${{ secrets.CONFIRMATION_SECRET }}
+          CF_SEND_TELEMETRY: 'false'
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          test -n "$CLOUDFLARE_API_TOKEN"
+          archive="$RUNNER_TEMP/step18-release/production.tar.gz"
+          printf '%s  %s\n' "$EXPECTED_SHA256" "$archive" | sha256sum --check --strict
+          tar -xzf "$archive"
+          npm run deploy:production

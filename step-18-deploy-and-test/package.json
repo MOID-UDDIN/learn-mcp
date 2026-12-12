@@ -4,18 +4,21 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "wrangler dev",
+    "dev": "npm run build:widgets && cf dev --mode dev",
     "build:widgets": "node scripts/build-widgets.mjs",
     "test": "vitest run",
     "test:unit": "vitest run --config vitest.unit.config.ts",
-    "deploy": "npm run build:widgets && wrangler deploy",
-    "typecheck": "wrangler types --env-file .dev.vars.example --strict-vars=false && tsc",
+    "deploy": "npm run deploy:production",
+    "typecheck": "cf workers types --mode dev && tsc",
     "db:migrate": "node db/migrate.js",
     "db:migrate:all": "node db/migrate.js --all-tenants",
     "db:seed": "node db/seed.js",
     "embed": "node db/embed.js",
     "evals": "node --env-file-if-exists=.dev.vars scripts/evals.mjs",
-    "eval:retrieval": "node scripts/eval-retrieval.mjs"
+    "eval:retrieval": "node scripts/eval-retrieval.mjs",
+    "deploy:dev": "npm run build:widgets && cf deploy --mode dev",
+    "deploy:staging": "bash scripts/deploy-prebuilt.sh staging",
+    "deploy:production": "bash scripts/deploy-prebuilt.sh production"
   },
   "dependencies": {
     "@better-auth/cimd": "^1.7.29",
@@ -39,6 +42,8 @@
     "esbuild": "^0.28.2",
     "typescript": "7.0.2",
     "vitest": "5.1.2",
-    "wrangler": "4.172.0"
+    "cf": "1.1.0",
+    "@cloudflare/vite-plugin": "^2.0.0",
+    "vite": "^8.0.0"
   }
 }

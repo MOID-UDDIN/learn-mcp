@@ -76,8 +76,7 @@ async function oauthFlow(email, password, label) {
   );
   if (signIn.status !== 200) throw new Error(`Sign-in failed: ${signIn.status} ${signIn.body}`);
   let cookies = parseCookies("", signIn.headers["set-cookie"] || []);
-  const signInBody = JSON.parse(signIn.body);
-  console.log(`  Sign-in OK: ${signInBody.user?.email} (${signInBody.user?.id})`);
+  console.log("  Sign-in OK");
 
   // 2. Register DCR client
   const reg = await req("POST", "/api/auth/oauth2/register",
@@ -100,8 +99,10 @@ async function oauthFlow(email, password, label) {
     code_challenge_method: "S256", resource: `${BASE}/mcp` });
   const authRes = await req("GET", `/api/auth/oauth2/authorize?${authParams}`, null, { Cookie: cookies });
   cookies = parseCookies(cookies, authRes.headers["set-cookie"] || []);
-  if (authRes.status !== 302) throw new Error(`Authorize expected 302, got ${authRes.status}: ${authRes.body}`);
-  let loc = new URL(authRes.headers.location, BASE);
+  if (![200, 302].includes(authRes.status)) throw new Error(`Authorize failed: HTTP ${authRes.status}`);
+  const redirect = authRes.headers.location ?? JSON.parse(authRes.body).url;
+  if (typeof redirect !== "string" || !redirect) throw new Error("Authorize returned no redirect.");
+  let loc = new URL(redirect, BASE);
   console.log(`  Authorize redirect: ${loc.pathname}`);
 
   // 4. Handle /select-org if triggered
@@ -138,6 +139,7 @@ async function oauthFlow(email, password, label) {
     if (consentSubmit.status !== 200) throw new Error(`consent-submit failed: ${consentSubmit.status} ${consentSubmit.body}`);
     const csBody = JSON.parse(consentSubmit.body);
     loc = new URL(csBody.url || csBody.redirect_uri || "", BASE);
+    assert.equal(loc.searchParams.get("state"), state, "OAuth callback state mismatch.");
     const code = loc.searchParams.get("code");
     if (!code) throw new Error(`No code in: ${loc.toString()}`);
 

@@ -53,10 +53,12 @@ async function main() {
   await loadDevVars();
 
   const targetEnv = (process.env.TARGET_ENV ?? "dev").toLowerCase();
-  const urlKey = targetEnv === "test" ? "TEST_OWNER_DATABASE_URL" :
-                 targetEnv === "prod" ? "PROD_OWNER_DATABASE_URL" :
-                 "DEV_OWNER_DATABASE_URL";
-  const databaseUrl = process.env[urlKey] ?? process.env.DATABASE_URL;
+  const tier = process.env.TARGET_TIER ?? "shared";
+  if (!["dev", "test", "staging", "prod"].includes(targetEnv) || !["shared", "enterprise"].includes(tier)) {
+    throw new Error("Set a valid TARGET_ENV and TARGET_TIER.");
+  }
+  const urlKey = `${targetEnv.toUpperCase()}${tier === "enterprise" ? "_ENTERPRISE" : ""}_OWNER_DATABASE_URL`;
+  const databaseUrl = process.env[urlKey];
   if (!databaseUrl) {
     console.error(`ERROR: ${urlKey} is not set.`);
     process.exit(1);

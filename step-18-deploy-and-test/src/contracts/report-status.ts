@@ -9,7 +9,7 @@ export const ReportStatusSchema = ReportIdSchema.extend({
   status: z.enum(["queued", "reading", "summarizing", "awaiting_approval",
     "published", "refused", "expired", "failed", "input_required", "cancelled"]),
   current_step: z.string(),
-  reason: z.string().nullable(),
+  reason: z.union([z.string().describe("Explanation when the report status has a reason."), z.null()]),
   report: z.object({
     revenue: z.string(),
     months: z.array(ReportTotalSchema),

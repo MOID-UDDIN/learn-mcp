@@ -12,7 +12,8 @@
  *     tenant isolation policies. The bootstrap step sets app.tenant_id to
  *     'org_demo_stockroom' (a transaction-local setting) so the existing seed
  *     data remains visible to the owner role during migration.
- *   - Migration 0007 is handled by db/setup-connector.js, not this runner.
+ *   - Fresh branches need CONNECTOR_PASSWORD (and CONNECTOR_ENTERPRISE_PASSWORD
+ *     for --all-tenants) to create distinct least-privilege login roles.
  *   - The advisory lock key is 5060 (unique to step-06).
  */
 
@@ -82,12 +83,24 @@ async function appliedMigrations(client) {
  * The setting is transaction-local (third argument = true in set_config), so
  * it expires at COMMIT/ROLLBACK and cannot bleed into the next migration.
  */
-async function applyMigration(client, name, sql) {
+async function applyMigration(client, name, sql, connectorPassword) {
   await client.query("BEGIN");
   try {
     // Set tenant context so FORCE RLS policies allow the owner to see/modify
     // org_demo_stockroom rows. Transaction-local: cleared on COMMIT/ROLLBACK.
     await client.query("SELECT set_config('app.tenant_id', 'org_demo_stockroom', true)");
+    if (name === "0007_connector_role.sql") {
+      const { rows: [role] } = await client.query(
+        "SELECT rolbypassrls, rolsuper FROM pg_roles WHERE rolname = 'stockroom_connector'",
+      );
+      if (role?.rolbypassrls || role?.rolsuper) {
+        throw new Error("Existing connector role can bypass RLS.");
+      }
+      if (!role) {
+        if (!connectorPassword) throw new Error("Set the connector password for this fresh branch.");
+        await client.query("SELECT set_config('app.connector_password', $1, true)", [connectorPassword]);
+      }
+    }
     await client.query(sql);
     await client.query("INSERT INTO schema_migrations (name) VALUES ($1)", [name]);
     await client.query("COMMIT");
@@ -130,7 +143,11 @@ async function migrateDatabase(label, databaseUrl, migrationsDir, files) {
       const filepath = resolve(migrationsDir, filename);
       const sql = readFileSync(filepath, "utf8");
       process.stdout.write(`  → ${filename} … `);
-      await applyMigration(client, filename, sql);
+      const mode = label.split("-")[0].toUpperCase();
+      const key = label.endsWith("-enterprise") ? "CONNECTOR_ENTERPRISE_PASSWORD" : "CONNECTOR_PASSWORD";
+      const connectorPassword = process.env[`${mode}_${key}`] ??
+        (mode === "STAGING" || mode === "PROD" ? undefined : process.env[key]);
+      await applyMigration(client, filename, sql, connectorPassword);
       console.log("done");
     }
 
@@ -156,6 +173,15 @@ async function main() {
       if (!entUrl) { console.error("ERROR: TEST_ENTERPRISE_OWNER_DATABASE_URL is not set."); process.exit(1); }
       targets.push({ label: "test-enterprise", url: entUrl });
     }
+  } else if (targetEnv === "staging") {
+    const sharedUrl = process.env.STAGING_OWNER_DATABASE_URL;
+    if (!sharedUrl) { console.error("ERROR: STAGING_OWNER_DATABASE_URL is not set."); process.exit(1); }
+    targets.push({ label: "staging-shared", url: sharedUrl });
+    if (allTenants) {
+      const entUrl = process.env.STAGING_ENTERPRISE_OWNER_DATABASE_URL;
+      if (!entUrl) { console.error("ERROR: STAGING_ENTERPRISE_OWNER_DATABASE_URL is not set."); process.exit(1); }
+      targets.push({ label: "staging-enterprise", url: entUrl });
+    }
   } else if (targetEnv === "prod") {
     const sharedUrl = process.env.PROD_OWNER_DATABASE_URL;
     if (!sharedUrl) { console.error("ERROR: PROD_OWNER_DATABASE_URL is not set."); process.exit(1); }
@@ -179,14 +205,18 @@ async function main() {
     process.exit(1);
   }
 
+  if (targets.length === 2 && new URL(targets[0].url).host === new URL(targets[1].url).host) {
+    console.error("ERROR: Shared and enterprise must use different database hosts.");
+    process.exit(1);
+  }
+
   const __dir = dirname(fileURLToPath(import.meta.url));
   const migrationsDir = resolve(__dir, "migrations");
 
-  // Skip migration 0007 — it is handled by db/setup-connector.js
   let files;
   try {
     files = readdirSync(migrationsDir)
-      .filter((f) => f.endsWith(".sql") && f !== "0007_connector_role.sql")
+      .filter((f) => f.endsWith(".sql"))
       .sort();
   } catch {
     console.error(`ERROR: Could not read migrations directory: ${migrationsDir}`);
