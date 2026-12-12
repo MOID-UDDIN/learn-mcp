@@ -4,8 +4,8 @@
  * Run with:  npm run db:migrate
  *            TARGET_ENV=test npm run db:migrate
  *
- * Uses STEP_18_DATABASE_URL from .env.neon by default, or the environment variable.
- * For the test branch set TARGET_ENV=test to use STEP_18_TEST_OWNER_DATABASE_URL.
+ * Uses DATABASE_URL from .env.neon by default, or the environment variable.
+ * For the test branch set TARGET_ENV=test to use TEST_OWNER_DATABASE_URL.
  *
  * Changes from step-05:
  *   - Migration 0006 adds RLS with FORCE, so the owner role is also subject to
@@ -148,30 +148,30 @@ async function main() {
 
   let targets = [];
   if (targetEnv === "test") {
-    const sharedUrl = process.env.STEP_18_TEST_OWNER_DATABASE_URL;
-    if (!sharedUrl) { console.error("ERROR: STEP_18_TEST_OWNER_DATABASE_URL is not set."); process.exit(1); }
+    const sharedUrl = process.env.TEST_OWNER_DATABASE_URL;
+    if (!sharedUrl) { console.error("ERROR: TEST_OWNER_DATABASE_URL is not set."); process.exit(1); }
     targets.push({ label: "test-shared", url: sharedUrl });
     if (allTenants) {
-      const entUrl = process.env.STEP_18_TEST_ENTERPRISE_OWNER_DATABASE_URL;
-      if (!entUrl) { console.error("ERROR: STEP_18_TEST_ENTERPRISE_OWNER_DATABASE_URL is not set."); process.exit(1); }
+      const entUrl = process.env.TEST_ENTERPRISE_OWNER_DATABASE_URL;
+      if (!entUrl) { console.error("ERROR: TEST_ENTERPRISE_OWNER_DATABASE_URL is not set."); process.exit(1); }
       targets.push({ label: "test-enterprise", url: entUrl });
     }
   } else if (targetEnv === "prod") {
-    const sharedUrl = process.env.STEP_18_PROD_OWNER_DATABASE_URL;
-    if (!sharedUrl) { console.error("ERROR: STEP_18_PROD_OWNER_DATABASE_URL is not set."); process.exit(1); }
+    const sharedUrl = process.env.PROD_OWNER_DATABASE_URL;
+    if (!sharedUrl) { console.error("ERROR: PROD_OWNER_DATABASE_URL is not set."); process.exit(1); }
     targets.push({ label: "prod-shared", url: sharedUrl });
     if (allTenants) {
-      const entUrl = process.env.STEP_18_PROD_ENTERPRISE_OWNER_DATABASE_URL;
-      if (!entUrl) { console.error("ERROR: STEP_18_PROD_ENTERPRISE_OWNER_DATABASE_URL is not set."); process.exit(1); }
+      const entUrl = process.env.PROD_ENTERPRISE_OWNER_DATABASE_URL;
+      if (!entUrl) { console.error("ERROR: PROD_ENTERPRISE_OWNER_DATABASE_URL is not set."); process.exit(1); }
       targets.push({ label: "prod-enterprise", url: entUrl });
     }
   } else if (targetEnv === "dev" || targetEnv === "") {
-    const sharedUrl = process.env.STEP_18_DEV_OWNER_DATABASE_URL ?? process.env.STEP_18_DATABASE_URL;
-    if (!sharedUrl) { console.error("ERROR: STEP_18_DEV_OWNER_DATABASE_URL (or STEP_18_DATABASE_URL) is not set."); process.exit(1); }
+    const sharedUrl = process.env.DEV_OWNER_DATABASE_URL ?? process.env.DATABASE_URL;
+    if (!sharedUrl) { console.error("ERROR: DEV_OWNER_DATABASE_URL (or DATABASE_URL) is not set."); process.exit(1); }
     targets.push({ label: "dev-shared", url: sharedUrl });
     if (allTenants) {
-      const entUrl = process.env.STEP_18_DEV_ENTERPRISE_OWNER_DATABASE_URL;
-      if (!entUrl) { console.error("ERROR: STEP_18_DEV_ENTERPRISE_OWNER_DATABASE_URL is not set."); process.exit(1); }
+      const entUrl = process.env.DEV_ENTERPRISE_OWNER_DATABASE_URL;
+      if (!entUrl) { console.error("ERROR: DEV_ENTERPRISE_OWNER_DATABASE_URL is not set."); process.exit(1); }
       targets.push({ label: "dev-enterprise", url: entUrl });
     }
   } else {

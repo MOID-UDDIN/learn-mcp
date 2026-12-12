@@ -4,7 +4,7 @@ import { resolve } from "node:path";
 import { configDefaults, defineConfig } from "vitest/config";
 
 /**
- * Test configuration for step-18-events.
+ * Test configuration for step-18-deploy-and-test.
  *
  * Credential separation:
  *
@@ -59,27 +59,27 @@ function readDevVars(): DevVars {
 const vars = readDevVars();
 
 // Connector URL: used by the Worker's Hyperdrive binding in tests
-const connectorTestUrl = vars["STEP_18_TEST_DATABASE_URL"];
+const connectorTestUrl = vars["TEST_DATABASE_URL"];
 if (!connectorTestUrl) {
   throw new Error(
-    "vitest.config.ts: STEP_18_TEST_DATABASE_URL not found in .env.neon. " +
+    "vitest.config.ts: TEST_DATABASE_URL not found in .env.neon. " +
       "Add the step-18-test branch connector role connection string.",
   );
 }
 
 // Owner URL: used by test fixtures (seeding, cleanup, RLS matrix)
-const ownerTestUrl = vars["STEP_18_TEST_OWNER_DATABASE_URL"];
+const ownerTestUrl = vars["TEST_OWNER_DATABASE_URL"];
 if (!ownerTestUrl) {
   throw new Error(
-    "vitest.config.ts: STEP_18_TEST_OWNER_DATABASE_URL not found in .env.neon.",
+    "vitest.config.ts: TEST_OWNER_DATABASE_URL not found in .env.neon.",
   );
 }
 
-const connectorEnterpriseUrl = vars["STEP_18_TEST_ENTERPRISE_DATABASE_URL"] ?? connectorTestUrl;
-const ownerEnterpriseUrl = vars["STEP_18_TEST_ENTERPRISE_OWNER_DATABASE_URL"] ?? ownerTestUrl;
+const connectorEnterpriseUrl = vars["TEST_ENTERPRISE_DATABASE_URL"] ?? connectorTestUrl;
+const ownerEnterpriseUrl = vars["TEST_ENTERPRISE_OWNER_DATABASE_URL"] ?? ownerTestUrl;
 
-const betterAuthSecret = vars["STEP_18_BETTER_AUTH_SECRET"] ?? "test-only-placeholder-secret-32x";
-const betterAuthUrl = vars["STEP_18_BETTER_AUTH_URL"] ?? "http://localhost:8787";
+const betterAuthSecret = vars["BETTER_AUTH_SECRET"] ?? "test-only-placeholder-secret-32x";
+const betterAuthUrl = vars["BETTER_AUTH_URL"] ?? "http://localhost:8787";
 
 // The @cloudflare/vitest-plugin reads process.env at pool startup to find
 // CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_<BINDING> and set localConnectionString.

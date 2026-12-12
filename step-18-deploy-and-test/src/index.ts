@@ -2973,8 +2973,8 @@ export default {
                 return jsonRpcErrorResponse(403, -32003, "Current company role cannot use this tool.", id);
               }
               if (authedRequest.headers.get("User-Agent") === "openai-mcp/1.0.0" &&
-                  "STEP17_EVAL_CASES" in env) {
-                evalMatches = evalArgumentMatches(env.STEP17_EVAL_CASES, name, call.data.params.arguments);
+                  "STEP18_EVAL_CASES" in env) {
+                evalMatches = evalArgumentMatches(env.STEP18_EVAL_CASES, name, call.data.params.arguments);
               }
             }
           }

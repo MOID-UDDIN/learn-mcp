@@ -2,7 +2,7 @@
  * scripts/eval-retrieval.mjs — Run the 12-question retrieval evaluation.
  *
  * Modes:
- *   - Real model (default when .env.neon has STEP_18_WORKERS_AI_API_TOKEN and USE_TEST_EMBEDDER != 1):
+ *   - Real model (default when .env.neon has WORKERS_AI_API_TOKEN and USE_TEST_EMBEDDER != 1):
  *     Embeds each question with @cf/baai/bge-m3 and queries Neon policy_passages under RLS.
  *   - Deterministic CI mode (USE_TEST_EMBEDDER=1):
  *     Runs completely offline against db/policies.json using the deterministic test embedder.
@@ -88,10 +88,10 @@ function cosineSim(a, b) {
 }
 
 async function embedBatchReal(texts) {
-  const accountId = process.env.STEP_18_CLOUDFLARE_ACCOUNT_ID;
-  const token = process.env.STEP_18_WORKERS_AI_API_TOKEN;
+  const accountId = process.env.CLOUDFLARE_ACCOUNT_ID;
+  const token = process.env.WORKERS_AI_API_TOKEN;
   if (!accountId || !token) {
-    throw new Error("STEP_18_CLOUDFLARE_ACCOUNT_ID and STEP_18_WORKERS_AI_API_TOKEN required for real eval.");
+    throw new Error("CLOUDFLARE_ACCOUNT_ID and WORKERS_AI_API_TOKEN required for real eval.");
   }
   const res = await fetch(
     `https://api.cloudflare.com/client/v4/accounts/${accountId}/ai/run/${EMBEDDING_MODEL}`,
@@ -147,12 +147,12 @@ async function runLive(evalData, threshold) {
   const targetEnv = (process.env.TARGET_ENV ?? "dev").toLowerCase();
   const sharedUrl =
     targetEnv === "test"
-      ? process.env.STEP_18_TEST_DATABASE_URL
-      : process.env.STEP_18_CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE;
+      ? process.env.TEST_DATABASE_URL
+      : process.env.CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE;
   const entUrl =
     targetEnv === "test"
-      ? process.env.STEP_18_TEST_ENTERPRISE_DATABASE_URL
-      : process.env.STEP_18_CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE_ENTERPRISE;
+      ? process.env.TEST_ENTERPRISE_DATABASE_URL
+      : process.env.CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE_ENTERPRISE;
 
   if (!sharedUrl || !entUrl) {
     throw new Error("Missing connector URLs for live eval.");

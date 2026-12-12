@@ -22,8 +22,12 @@ const envVars = Object.fromEntries(
     .map(l => { const i = l.indexOf("="); return [l.slice(0, i).trim(), l.slice(i + 1).trim()]; })
 );
 
-const BASE_HOST = "learn-mcp-step-18-production.invalid";
-const BASE = "https://" + BASE_HOST;
+const endpoint = new URL(process.env.STEP18_MCP_URL ?? "");
+if (endpoint.protocol !== "https:" || endpoint.pathname !== "/mcp") {
+  throw new Error("Set STEP18_MCP_URL to the HTTPS MCP endpoint for the Step 18 test environment.");
+}
+const BASE_HOST = endpoint.host;
+const BASE = endpoint.origin;
 const REDIRECT_URI = "https://claude.ai/api/mcp/auth_callback";
 const SCOPE = "openid profile email sales:read sales:write members:read";
 

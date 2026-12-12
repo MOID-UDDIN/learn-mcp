@@ -296,7 +296,7 @@ describe("Step 09: Tool fallbacks, callbacks & cross-tenant isolation", () => {
     expect(html).toContain("Local MCP Apps Test Host");
     expect(html).toContain('sandbox="allow-scripts"');
 
-    const prodRes = await fetchWithFixtureConfirmation("https://learn-mcp-step-18-production.invalid/widget-preview?widget=orders-table");
+    const prodRes = await fetchWithFixtureConfirmation("https://learn-mcp-step-11.moiduddin990.workers.dev/widget-preview?widget=orders-table");
     expect(prodRes.status).toBe(404);
   });
 });

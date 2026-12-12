@@ -15,17 +15,17 @@ if (!["--choice", "--live"].includes(mode)) {
   throw new Error("Use --validate, --choice, or --live.");
 }
 
-const { ANTHROPIC_API_KEY, EVAL_MODEL, STEP_18_EVAL_MCP_URL, STEP_18_EVAL_MCP_TOKEN } = process.env;
-if (!ANTHROPIC_API_KEY || !EVAL_MODEL || !STEP_18_EVAL_MCP_URL || !STEP_18_EVAL_MCP_TOKEN) {
-  throw new Error("Set ANTHROPIC_API_KEY, EVAL_MODEL, STEP_18_EVAL_MCP_URL and STEP_18_EVAL_MCP_TOKEN.");
+const { ANTHROPIC_API_KEY, EVAL_MODEL, EVAL_MCP_URL, EVAL_MCP_TOKEN } = process.env;
+if (!ANTHROPIC_API_KEY || !EVAL_MODEL || !EVAL_MCP_URL || !EVAL_MCP_TOKEN) {
+  throw new Error("Set ANTHROPIC_API_KEY, EVAL_MODEL, EVAL_MCP_URL and EVAL_MCP_TOKEN.");
 }
-const endpoint = new URL(STEP_18_EVAL_MCP_URL);
+const endpoint = new URL(EVAL_MCP_URL);
 if (endpoint.protocol !== "https:" || endpoint.pathname !== "/mcp" ||
     endpoint.username || endpoint.password || endpoint.search || endpoint.hash) {
-  throw new Error("STEP_18_EVAL_MCP_URL must be an HTTPS /mcp endpoint without credentials.");
+  throw new Error("EVAL_MCP_URL must be an HTTPS /mcp endpoint without credentials.");
 }
 const headers = {
-  authorization: `Bearer ${STEP_18_EVAL_MCP_TOKEN}`,
+  authorization: `Bearer ${EVAL_MCP_TOKEN}`,
   "content-type": "application/json",
   accept: "application/json, text/event-stream",
   "mcp-protocol-version": "2026-07-28",
@@ -66,7 +66,7 @@ for (const example of selected) {
     max_tokens: 512,
     messages: [{ role: "user", content: example.prompt }],
     ...(mode === "--live" ? {
-      mcp_servers: [{ type: "url", url: endpoint.href, name: "stockroom", authorization_token: STEP_18_EVAL_MCP_TOKEN }],
+      mcp_servers: [{ type: "url", url: endpoint.href, name: "stockroom", authorization_token: EVAL_MCP_TOKEN }],
       tools: [{
         type: "mcp_toolset",
         mcp_server_name: "stockroom",

@@ -2,13 +2,13 @@
  * db/setup-connector.js — Create the stockroom_connector role on a Neon branch.
  *
  * Run with:
- *   STEP_18_CONNECTOR_PASSWORD=<secret> TARGET_ENV=dev node db/setup-connector.js
- *   STEP_18_CONNECTOR_PASSWORD=<secret> TARGET_ENV=test node db/setup-connector.js
+ *   CONNECTOR_PASSWORD=<secret> TARGET_ENV=dev node db/setup-connector.js
+ *   CONNECTOR_PASSWORD=<secret> TARGET_ENV=test node db/setup-connector.js
  *
- * Uses STEP_18_DEV_OWNER_DATABASE_URL or STEP_18_TEST_OWNER_DATABASE_URL from .env.neon.
+ * Uses DEV_OWNER_DATABASE_URL or TEST_OWNER_DATABASE_URL from .env.neon.
  * Never uses the connector role to create itself.
  *
- * Security: STEP_18_CONNECTOR_PASSWORD is passed via environment variable and set as
+ * Security: CONNECTOR_PASSWORD is passed via environment variable and set as
  * a transaction-local PostgreSQL setting so it never appears in SQL query text
  * logs. The password is never printed or logged.
  *
@@ -56,18 +56,18 @@ async function main() {
     process.exit(1);
   }
 
-  const urlKey = targetEnv === "test" ? "STEP_18_TEST_OWNER_DATABASE_URL" :
-                 targetEnv === "prod" ? "STEP_18_PROD_OWNER_DATABASE_URL" :
-                 "STEP_18_DEV_OWNER_DATABASE_URL";
+  const urlKey = targetEnv === "test" ? "TEST_OWNER_DATABASE_URL" :
+                 targetEnv === "prod" ? "PROD_OWNER_DATABASE_URL" :
+                 "DEV_OWNER_DATABASE_URL";
   const ownerUrl = process.env[urlKey];
   if (!ownerUrl) {
     console.error(`ERROR: ${urlKey} is not set.`);
     process.exit(1);
   }
 
-  const connectorPassword = process.env.STEP_18_CONNECTOR_PASSWORD;
+  const connectorPassword = process.env.CONNECTOR_PASSWORD;
   if (!connectorPassword) {
-    console.error("ERROR: STEP_18_CONNECTOR_PASSWORD is not set.");
+    console.error("ERROR: CONNECTOR_PASSWORD is not set.");
     process.exit(1);
   }
 

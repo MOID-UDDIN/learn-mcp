@@ -1,7 +1,7 @@
 /**
  * scripts/verify_seed.mjs — Verify seeded data counts on a Neon branch.
  * Run: node scripts/verify_seed.mjs
- * Uses STEP_18_PROD_OWNER_DATABASE_URL from .env.neon.
+ * Uses PROD_OWNER_DATABASE_URL from .env.neon.
  */
 import { createRequire } from 'node:module';
 import { readFile } from 'node:fs/promises';
@@ -23,10 +23,10 @@ async function loadVars() {
 }
 await loadVars();
 
-const org = process.env.STEP_18_VERIFY_ORG_ID;
-if (!org) { console.error('ERROR: STEP_18_VERIFY_ORG_ID not set'); process.exit(1); }
+const org = process.env.VERIFY_ORG_ID;
+if (!org) { console.error('ERROR: VERIFY_ORG_ID not set'); process.exit(1); }
 
-const urlKey = process.env.VERIFY_ENV === 'prod' ? 'STEP_18_PROD_OWNER_DATABASE_URL' : 'STEP_18_TEST_OWNER_DATABASE_URL';
+const urlKey = process.env.VERIFY_ENV === 'prod' ? 'PROD_OWNER_DATABASE_URL' : 'TEST_OWNER_DATABASE_URL';
 const url = process.env[urlKey];
 if (!url) { console.error('ERROR: ' + urlKey + ' not set'); process.exit(1); }
 

@@ -64,10 +64,10 @@ function formatPgVector(vec) {
 
 async function embedViaWorkersAiRest(texts) {
   if (texts.length === 0) return [];
-  const accountId = process.env.STEP_18_CLOUDFLARE_ACCOUNT_ID;
-  const token = process.env.STEP_18_WORKERS_AI_API_TOKEN;
+  const accountId = process.env.CLOUDFLARE_ACCOUNT_ID;
+  const token = process.env.WORKERS_AI_API_TOKEN;
   if (!accountId || !token) {
-    throw new Error("STEP_18_CLOUDFLARE_ACCOUNT_ID and STEP_18_WORKERS_AI_API_TOKEN must be set in .env.neon.");
+    throw new Error("CLOUDFLARE_ACCOUNT_ID and WORKERS_AI_API_TOKEN must be set in .env.neon.");
   }
   const url = `https://api.cloudflare.com/client/v4/accounts/${accountId}/ai/run/${EMBEDDING_MODEL}`;
   const res = await fetch(url, {
@@ -232,16 +232,16 @@ async function main() {
   const targetEnv = (process.env.TARGET_ENV ?? "dev").toLowerCase();
   const sharedUrl =
     targetEnv === "test"
-      ? process.env.STEP_18_TEST_OWNER_DATABASE_URL
+      ? process.env.TEST_OWNER_DATABASE_URL
       : targetEnv === "prod"
-        ? process.env.STEP_18_PROD_OWNER_DATABASE_URL
-        : process.env.STEP_18_DEV_OWNER_DATABASE_URL;
+        ? process.env.PROD_OWNER_DATABASE_URL
+        : process.env.DEV_OWNER_DATABASE_URL;
   const enterpriseUrl =
     targetEnv === "test"
-      ? process.env.STEP_18_TEST_ENTERPRISE_OWNER_DATABASE_URL
+      ? process.env.TEST_ENTERPRISE_OWNER_DATABASE_URL
       : targetEnv === "prod"
-        ? process.env.STEP_18_PROD_ENTERPRISE_OWNER_DATABASE_URL
-        : process.env.STEP_18_DEV_ENTERPRISE_OWNER_DATABASE_URL;
+        ? process.env.PROD_ENTERPRISE_OWNER_DATABASE_URL
+        : process.env.DEV_ENTERPRISE_OWNER_DATABASE_URL;
 
   if (!sharedUrl || !enterpriseUrl) {
     throw new Error(`Missing shared or enterprise owner URL for TARGET_ENV=${targetEnv}`);

@@ -2,13 +2,13 @@
  * db/seed.js — Copy the demo org's normalized data to a new tenant org.
  *
  * Run with:
- *   STEP_18_TARGET_ORG_ID=org_your_new_org node db/seed.js
- *   TARGET_ENV=test STEP_18_TARGET_ORG_ID=org_test_xx node db/seed.js
+ *   TARGET_ORG_ID=org_your_new_org node db/seed.js
+ *   TARGET_ENV=test TARGET_ORG_ID=org_test_xx node db/seed.js
  *
  * Changes from step-05:
  *   - RLS is FORCED on all business tables from migration 0006. This script
- *     runs as the owner role (STEP_18_DEV_OWNER_DATABASE_URL / STEP_18_TEST_OWNER_DATABASE_URL)
- *     and must set app.tenant_id = STEP_18_TARGET_ORG_ID for the target org rows, and
+ *     runs as the owner role (DEV_OWNER_DATABASE_URL / TEST_OWNER_DATABASE_URL)
+ *     and must set app.tenant_id = TARGET_ORG_ID for the target org rows, and
  *     also temporarily set it to 'org_demo_stockroom' when reading source rows.
  *     Both SETs are transaction-local so they cannot leak between transactions.
  *
@@ -53,22 +53,22 @@ async function main() {
   await loadDevVars();
 
   const targetEnv = (process.env.TARGET_ENV ?? "dev").toLowerCase();
-  const urlKey = targetEnv === "test" ? "STEP_18_TEST_OWNER_DATABASE_URL" :
-                 targetEnv === "prod" ? "STEP_18_PROD_OWNER_DATABASE_URL" :
-                 "STEP_18_DEV_OWNER_DATABASE_URL";
-  const databaseUrl = process.env[urlKey] ?? process.env.STEP_18_DATABASE_URL;
+  const urlKey = targetEnv === "test" ? "TEST_OWNER_DATABASE_URL" :
+                 targetEnv === "prod" ? "PROD_OWNER_DATABASE_URL" :
+                 "DEV_OWNER_DATABASE_URL";
+  const databaseUrl = process.env[urlKey] ?? process.env.DATABASE_URL;
   if (!databaseUrl) {
     console.error(`ERROR: ${urlKey} is not set.`);
     process.exit(1);
   }
 
-  const targetOrgId = process.env.STEP_18_TARGET_ORG_ID;
+  const targetOrgId = process.env.TARGET_ORG_ID;
   if (!targetOrgId) {
-    console.error("ERROR: STEP_18_TARGET_ORG_ID is not set.\nUsage: STEP_18_TARGET_ORG_ID=org_your_org node db/seed.js");
+    console.error("ERROR: TARGET_ORG_ID is not set.\nUsage: TARGET_ORG_ID=org_your_org node db/seed.js");
     process.exit(1);
   }
   if (targetOrgId === "org_demo_stockroom") {
-    console.error("ERROR: STEP_18_TARGET_ORG_ID cannot be 'org_demo_stockroom' (that is the source).");
+    console.error("ERROR: TARGET_ORG_ID cannot be 'org_demo_stockroom' (that is the source).");
     process.exit(1);
   }
 
