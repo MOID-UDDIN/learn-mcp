@@ -387,7 +387,9 @@ export interface AuthFactoryOptions {
 }
 
 export function createAuth(
-  env: Pick<Env, "AUTH_DB" | "BETTER_AUTH_SECRET" | "BETTER_AUTH_URL">,
+  env: Pick<Env, "AUTH_DB" | "BETTER_AUTH_SECRET" | "BETTER_AUTH_URL"> & {
+    PASSWORD_KDF: Pick<Env["PASSWORD_KDF"], "getByName">;
+  },
   options: AuthFactoryOptions = {},
 ) {
   const baseURL = env.BETTER_AUTH_URL.replace(/\/+$/, "");
@@ -427,6 +429,10 @@ export function createAuth(
     },
     emailAndPassword: {
       enabled: true,
+      password: {
+        hash: (password) => env.PASSWORD_KDF.getByName("better-auth").hash(password),
+        verify: (input) => env.PASSWORD_KDF.getByName("better-auth").verify(input),
+      },
     },
     databaseHooks: {
       user: {

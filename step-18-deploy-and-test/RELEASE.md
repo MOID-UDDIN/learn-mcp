@@ -8,9 +8,11 @@
 6. Smoke-test OAuth, MCP tools/list, an authenticated seeded read, tenant isolation and the widgets in all target clients. Use request IDs to correlate structured logs and traces. Compare request count, error rate, latency, CPU and queue failure indicators with the previous interval. Confirm audit records omit credentials and raw sensitive input.
 7. Roll back immediately on tenant disclosure, broken authentication, data-integrity failure, unexpected write behavior or a sustained error increase. Select the recorded last-good version through Cloudflare versions and verify bindings and schema compatibility before deploying it. Re-run the smoke checks, record before-and-after version IDs and metrics, and inspect queued work for actions that already ran. Database writes require their own recovery procedure.
 
-## Evidence still pending
+## Release evidence
 
-Record the run URL, staging checks, eval baseline and candidate scores, approval, version IDs, rollout percentages, rollback timestamps and post-rollback smoke outcomes here when executed.
+[CI run 48990489300](https://github.com/MOID-UDDIN/learn-mcp/actions/runs/48990489300) passed verification and artifact build and deployed staging version `5b9e55cb-c75f-4876-98cd-9852dcb5a5c6`. The staging OAuth metadata matched the environment and anonymous MCP access returned HTTP 401. A separate live smoke test authenticated three synthetic staging users, verified their tool catalogs and own-tenant seeded orders, and returned no rows for all six cross-tenant lookups. Local dev accepted a newly issued dev token and live staging rejected it with HTTP 401. The authenticated CI gate stopped on missing staging tenant fixture credentials. Production was skipped. A passing staging gate in CI, live eval scores, production approval, client evidence, rollout and rollback remain pending.
+
+Staging signup logs showed `exceededCpu` at 22–25 ms. The fix moves the existing Better Auth password operations into a private Durable Object. The repair passed focused Workers tests and both prebuilt deployment dry runs. Publish it through the staging job, then mint fresh read-only fixture credentials and rerun the authenticated gate. Keep both the Anthropic comparison and independent approval required for production. For the rollback drill, use two verified staging versions with matching Durable Object exports and compatible bindings. The original version predates the new binding and failed signup. [Cloudflare rollback behavior](https://developers.cloudflare.com/workers/versions-and-deployments/rollbacks/)
 
 ## Defence outline
 
@@ -21,4 +23,4 @@ Record the run URL, staging checks, eval baseline and candidate scores, approval
 
 ## Hostnames and waiver status
 
-Use the proposed staging address at https://learn-mcp-step-18-staging.moiduddin555.workers.dev/mcp and the proposed production fallback at https://learn-mcp-step-18.moiduddin555.workers.dev/mcp. The bootcamp custom-domain requirement remains pending. Treat both addresses as proposed until each has been deployed and passes authenticated smoke tests.
+Staging is live at https://learn-mcp-step-18-staging.moiduddin555.workers.dev/mcp. The proposed production fallback is https://learn-mcp-step-18.moiduddin555.workers.dev/mcp. The bootcamp custom-domain requirement remains pending.

@@ -20,4 +20,7 @@ export const auth = createAuth({
   AUTH_DB: stubD1,
   BETTER_AUTH_SECRET: "schema-generation-placeholder-secret-not-used-at-runtime",
   BETTER_AUTH_URL: "http://localhost:8787",
+  PASSWORD_KDF: {
+    getByName() { throw new Error("Schema generation cannot perform password operations."); },
+  },
 });

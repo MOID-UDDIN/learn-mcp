@@ -1,9 +1,18 @@
 import assert from "node:assert/strict";
 
 const endpoint = "https://learn-mcp-step-18-staging.moiduddin555.workers.dev/mcp";
-const tenants = JSON.parse(process.env.STEP18_STAGING_TENANTS ?? "null");
+const fixtureConfig = process.env.STEP18_STAGING_TENANTS?.trim();
+assert.ok(fixtureConfig, "Set the STEP18_STAGING_TENANTS staging environment secret.");
+let tenants;
+try {
+  tenants = JSON.parse(fixtureConfig);
+} catch {
+  throw new Error("STEP18_STAGING_TENANTS must contain valid JSON.");
+}
 assert.ok(Array.isArray(tenants) && tenants.length === 3, "Supply three isolated staging demo identities.");
-assert.deepEqual(tenants.map(({ tier }) => tier).sort(), ["enterprise", "shared", "shared"]);
+assert.ok(tenants.every((tenant) => tenant && typeof tenant === "object") &&
+  tenants.map(({ tier }) => tier).sort().join(",") === "enterprise,shared,shared",
+  "Staging fixtures must cover two shared companies and one enterprise company.");
 for (const key of ["token", "customerId", "orderId"]) {
   const values = tenants.map((tenant) => tenant[key]);
   assert.ok(values.every((value) => typeof value === "string" && value.length > 0) &&
@@ -45,6 +54,36 @@ async function result(method, params, token) {
   return json.result;
 }
 
+const devToken = process.env.STEP18_DEV_TOKEN;
+assert.ok(devToken && !tenants.some(({ token }) => token === devToken), "Supply a genuine token issued by the isolated dev environment.");
+function fixtureClaims(token, allowedOrigins) {
+  let claims;
+  try {
+    claims = JSON.parse(Buffer.from(token.split(".")[1], "base64url").toString("utf8"));
+  } catch {
+    throw new Error("Expected an OAuth fixture JWT.");
+  }
+  assert.ok(claims && typeof claims.exp === "number" && claims.exp > Date.now() / 1000,
+    "An OAuth fixture JWT is expired or invalid. Rotate the environment's fixture credentials.");
+  const audience = Array.isArray(claims.aud) ? claims.aud : [claims.aud];
+  assert.ok(allowedOrigins.some((origin) => claims.iss === origin + "/api/auth" && audience.includes(origin + "/mcp")),
+    "An OAuth fixture JWT has the wrong issuer or audience.");
+  return claims;
+}
+fixtureClaims(devToken, ["http://localhost:8787", "https://learn-mcp-step-18-dev.moiduddin555.workers.dev"]);
+
+for (const { token } of tenants) {
+  const { scope } = fixtureClaims(token, [new URL(endpoint).origin]);
+  const scopes = typeof scope === "string" ? scope.split(/\s+/) : [];
+  assert.ok(scopes.includes("sales:read") && scopes.every((scope) =>
+    ["openid", "profile", "email", "sales:read"].includes(scope)),
+    "Each staging fixture must use read-only sales scope.");
+}
+if (process.argv.includes("--check-config")) {
+  console.log("Staging fixture inputs passed preflight.");
+  process.exit(0);
+}
+
 const metadata = await fetch(new URL("/.well-known/oauth-protected-resource/mcp", endpoint), {
   redirect: "error",
   signal: AbortSignal.timeout(30_000),
@@ -56,19 +95,6 @@ assert.deepEqual(resource.authorization_servers, [new URL("/api/auth", endpoint)
   "Staging OAuth issuer is not environment-specific.");
 
 assert.equal((await request("tools/list", {})).status, 401, "Anonymous MCP request was not rejected.");
-const devToken = process.env.STEP18_DEV_TOKEN;
-assert.ok(devToken && !tenants.some(({ token }) => token === devToken), "Supply a genuine token issued by the isolated dev environment.");
-let devClaims;
-try {
-  devClaims = JSON.parse(Buffer.from(devToken.split(".")[1], "base64url").toString("utf8"));
-} catch {
-  throw new Error("Expected a dev-issued JWT for the cross-environment check.");
-}
-const allowedDev = ["http://localhost:8787", "https://learn-mcp-step-18-dev.moiduddin555.workers.dev"];
-const devAudience = Array.isArray(devClaims.aud) ? devClaims.aud : [devClaims.aud];
-assert.ok(allowedDev.some((origin) => devClaims.iss === origin + "/api/auth" && devAudience.includes(origin + "/mcp")) &&
-  typeof devClaims.exp === "number" && devClaims.exp > Date.now() / 1000,
-  "Expected an unexpired access token with Step 18 dev issuer and audience.");
 assert.equal((await request("tools/list", {}, devToken)).status, 401, "Staging accepted a dev token.");
 
 for (const caller of tenants) {

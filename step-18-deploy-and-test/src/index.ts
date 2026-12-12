@@ -66,6 +66,7 @@ import {
 } from "./user-state";
 
 export { CompanyEvents, GenerateSalesReport, UserState };
+export { PasswordKdf } from "./password-kdf";
 
 // ---------------------------------------------------------------------------
 // Shared Zod schemas

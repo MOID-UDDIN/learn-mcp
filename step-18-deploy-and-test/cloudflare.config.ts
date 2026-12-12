@@ -69,6 +69,7 @@ export default defineConfig(({ mode, isPreview }) => {
     exports: {
       UserState: exports.durableObject({ storage: "sqlite" }),
       CompanyEvents: exports.durableObject({ storage: "sqlite" }),
+      PasswordKdf: exports.durableObject({ storage: "sqlite" }),
       GenerateSalesReport: exports.workflow({ name: workflow }),
     },
   });
@@ -85,6 +86,7 @@ export default defineConfig(({ mode, isPreview }) => {
         AI: bindings.ai(),
         USER_STATE: bindings.durableObject({ worker, exportName: "UserState" }),
         COMPANY_EVENTS: bindings.durableObject({ worker, exportName: "CompanyEvents" }),
+        PASSWORD_KDF: bindings.durableObject({ worker, exportName: "PasswordKdf" }),
         ORDER_IMPORTS_QUEUE: bindings.queue({ name: imports }),
         EVENTS_QUEUE: bindings.queue({ name: events }),
         SALES_REPORT: bindings.workflow({ name: workflow, worker, exportName: "GenerateSalesReport" }),

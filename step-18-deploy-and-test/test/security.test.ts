@@ -1,6 +1,7 @@
 import { env, exports } from "cloudflare:workers";
 import { createExecutionContext, waitOnExecutionContext } from "cloudflare:test";
 import { describe, expect, it, vi } from "vitest";
+import { hashPassword, verifyPassword } from "better-auth/crypto";
 import { CLIENT_CAPABILITIES_META_KEY, CLIENT_INFO_META_KEY, PROTOCOL_VERSION_META_KEY } from "@modelcontextprotocol/server";
 import { BASE_URL, ensureVitestD1Schema, provisionOAuthAccessToken } from "./helpers/oauth-test-helper";
 import { getUserStateStub } from "../src/user-state";
@@ -32,6 +33,17 @@ function call(name: string, args: Record<string, unknown>, token?: string,
 }
 
 describe("Step 17 security boundaries", () => {
+  it("preserves Better Auth password hashes across the private KDF binding", async () => {
+    const password = "Synthetic-compatibility-test!123";
+    const kdf = env.PASSWORD_KDF.getByName("better-auth");
+    const existingHash = await hashPassword(password);
+
+    await expect(kdf.verify({ hash: existingHash, password })).resolves.toBe(true);
+    await expect(kdf.verify({ hash: existingHash, password: "wrong-password" })).resolves.toBe(false);
+    const newHash = await kdf.hash(password);
+    await expect(verifyPassword({ hash: newHash, password })).resolves.toBe(true);
+  });
+
   it("requires a signed token and accepts an active member for a read", async () => {
     await ensureVitestD1Schema();
     expect((await call("describe_schema", {})).status).toBe(401);
