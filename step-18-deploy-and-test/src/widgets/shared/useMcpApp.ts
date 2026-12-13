@@ -103,7 +103,7 @@ export function useMcpApp<T>(widgetName: string) {
   }, [widgetName]);
 
   const callTool = useCallback(
-    async <R = T>(name: string, args: Record<string, unknown>): Promise<{ data: R | null; error: string | null }> => {
+    async <R = T>(name: string, args: Record<string, unknown>, displayError = true): Promise<{ data: R | null; error: string | null }> => {
       const app = appRef.current;
       if (!app) return { data: null, error: "Widget is not connected to host." };
       setLoading(true);
@@ -112,14 +112,14 @@ export function useMcpApp<T>(widgetName: string) {
         const res = (await app.callServerTool({ name, arguments: args })) as unknown as ToolResultShape<R>;
         const err = extractToolError(res);
         if (err) {
-          setToolError(err);
+          if (displayError) setToolError(err);
           return { data: null, error: err };
         }
         const parsed = extractToolPayload<R>(res);
         return { data: parsed, error: null };
       } catch (err) {
         const msg = err instanceof Error ? err.message : "Tool call failed.";
-        setToolError(msg);
+        if (displayError) setToolError(msg);
         return { data: null, error: msg };
       } finally {
         setLoading(false);

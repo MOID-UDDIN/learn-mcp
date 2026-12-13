@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { useMcpApp } from "../shared/useMcpApp";
+import { extractOrderConfirmationToken } from "./confirmation";
 
 export interface FormCustomer {
   customer_id: string;
@@ -106,12 +107,17 @@ export function OrderForm() {
       ...order,
       confirmation_mode: "two_call",
       ...(pending ? { confirmation: approvalText, confirmation_token: pending.token } : {}),
-    });
+    }, false);
 
-    const token = res.error?.match(/confirmation_token: (v1\.[\w-]+\.[\w-]+)$/)?.[1];
+    const token = pending ? undefined : extractOrderConfirmationToken(res.error);
     setApproval(token ? { token, order: orderKey } : null);
     setApprovalText("");
-    if (token) setToolError(null);
+
+    if (res.error && !token) {
+      setToolError(pending
+        ? "The order could not be confirmed. Check existing orders before trying again."
+        : "The order could not be reviewed. Check the order details and try again.");
+    }
 
     if (res.data) {
       setCreatedOrder(res.data);

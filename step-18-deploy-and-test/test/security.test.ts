@@ -58,6 +58,27 @@ describe("Step 17 security boundaries", () => {
     expect(denied.headers.get("www-authenticate")).toContain("insufficient_scope");
   });
 
+  it("stores a confirmed invitation with the required creation timestamp", async () => {
+    const owner = await provisionOAuthAccessToken({ name: "Invitation fixture" });
+    const email = `invite-${crypto.randomUUID()}@example.com`;
+    const args = { email, role: "member", confirmation_mode: "two_call" };
+    const challenge = await call("invite_member", args, owner.accessToken);
+    const challengeBody = await challenge.text();
+    const token = challengeBody.match(/confirmation_token: (v1\.[\w-]+\.[\w-]+)/)?.[1];
+    const failure = challengeBody.match(/insufficient_scope|forbidden|invalid arguments|input validation|unknown tool|not found|rate limit|internal error/i)?.[0];
+    expect(Boolean(token), `Invitation challenge returned HTTP ${challenge.status}${failure ? `: ${failure}` : ""}`).toBe(true);
+    const invitation = env.AUTH_DB.prepare(
+      "SELECT status, createdAt, expiresAt, inviterId FROM invitation WHERE organizationId = ? AND email = ?",
+    ).bind(owner.orgId, email);
+    expect(await invitation.first()).toBeNull();
+
+    const result = await call("invite_member", { ...args, confirmation: "INVITE", confirmation_token: token }, owner.accessToken);
+    expect(result.status).toBe(200);
+    const row = await invitation.first<{ status: string; createdAt: number; expiresAt: number; inviterId: string }>();
+    expect(row).toMatchObject({ status: "pending", inviterId: owner.userId });
+    expect(row!.expiresAt - row!.createdAt).toBe(7 * 24 * 60 * 60 * 1000);
+  });
+
   it("consumes a nonce once and refuses expired confirmations", async () => {
     const object = env.USER_STATE.getByName(`org:security-test:user:${crypto.randomUUID()}`);
     const nonce = crypto.randomUUID();

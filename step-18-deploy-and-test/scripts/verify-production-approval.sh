@@ -12,7 +12,8 @@ reviewer_ids=$(gh api "repos/$GITHUB_REPOSITORY/environments/step18-production" 
   exit 1
 }
 gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/approvals" |
-  jq -e --arg actor "$GITHUB_ACTOR" --argjson reviewers "$reviewer_ids" +    'any(.[]; .state == "approved" and .user.login != $actor
+  jq -e --arg actor "$GITHUB_ACTOR" --argjson reviewers "$reviewer_ids" \
+    'any(.[]; .state == "approved" and .user.login != $actor
       and (.user.id as $id | $reviewers | index($id) != null)
       and any(.environments[]; .name == "step18-production"))' >/dev/null
 test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)" = "$GITHUB_SHA"

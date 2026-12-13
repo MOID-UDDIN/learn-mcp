@@ -241,6 +241,11 @@ describe("Step 09: Tool fallbacks, callbacks & cross-tenant isolation", () => {
     };
     expect(resultA.isError).not.toBe(true);
     expect(resultA.content[0].text).toContain("Order form ready");
+    expect(resultA.content[0].text).toContain("create_order");
+    expect(resultA.content[0].text).toContain("CUST-WA");
+    expect(resultA.content[0].text).toContain("PROD-WA");
+    expect(resultA.content[0].text).not.toContain("CUST-WB");
+    expect(resultA.content[0].text).not.toContain("PROD-WB");
     expect(resultA.structuredContent.customers.map((c) => c.customer_id)).toContain("CUST-WA");
     expect(resultA.structuredContent.customers.map((c) => c.customer_id)).not.toContain("CUST-WB");
     expect(resultA.structuredContent.products.map((p) => p.product_id)).toContain("PROD-WA");

@@ -1,8 +1,73 @@
 # Step 18 cross-client test plan
 
-Status: pending execution. Use the same prompts in claude.ai, Claude Desktop, and ChatGPT with the Step 18 production connector once the release is approved. Start each session with a fresh OAuth connection and a different run marker. Use disposable demo companies A and B on shared storage and C on enterprise storage. Seed distinct orders, customers, products, and policy passages. Have a demo admin, member, and removable member. Use provider-controlled demo email addresses for invitations.
+Status: representative staging pass reviewed on 13 December 2026. Full staging coverage and production verification remain pending. Once production is approved, repeat the plan against the production connector in the required hosts. Start each session with a fresh OAuth connection and a different run marker. Use disposable demo companies A and B on shared storage and C on enterprise storage. Seed distinct orders, customers, products, and policy passages. Have a demo admin, member, and removable member. Use provider-controlled demo email addresses for invitations.
 
 For each row, record the host, build version, date, tool and arguments actually observed, outcome, widget or fallback, and sanitized request ID. Mark pass, fail, or unsupported by host with fallback verified. A model's prose alone is insufficient. Repeat each widget follow-up through its controls where supported. Plain-text results should convey the same business outcome and usable IDs. Review and explicitly approve only demo writes.
+
+Use [Step 18 staging](https://learn-mcp-step-18-staging.moiduddin555.workers.dev/mcp) for the pre-release pass. Run the same 28 tool cases in each host with dedicated synthetic staging identities. Group read-only prompts in one conversation per host and run the confirmation, role and tenant checks in separate sessions. Capture the tool trace and rendered result for each of the four widgets.
+
+The disposable browser fixture is stored locally in this step’s ignored `.env.test-accounts` file. Its Windows ACL grants access only to the current user. Keep credential entry and OAuth approvals outside the recordings.
+
+| Widget | Tool | Evidence to record |
+| --- | --- | --- |
+| Orders table | `list_orders` | Second page through the widget and next cursor in the text result |
+| Sales chart | `get_sales_summary` | Month and product views, table toggle and matching text totals |
+| Order form | `show_order_form` | Draft fields, confirmed demo submission and text instructions |
+| Task status | `get_report_status` | State change and matching text summary with the same run ID |
+
+### Reviewed staging evidence
+
+The [Claude web screenshot](claude.png) and [ChatGPT screenshot](chatgpt.png) match the original PNGs by SHA-256. Cloudflare staging audit records independently showed `completed` outcomes for the ten distinct tools below in each web client, all under the seeded Stockroom Demo Distributors company. The captures show authenticated read behavior for the `member` role. Claude Desktop was not part of this manual evidence set.
+
+| Check | Claude web | ChatGPT |
+| --- | --- | --- |
+| `list_orders` | **PASS**. The widget and text show `ORD-S18-STAGING-A` for `CUST-S18-STAGING-A`, one item, $10.00 | **PASS**. Same order, customer and total in the widget and text |
+| `get_sales_summary` | **PASS**. Month and product charts rendered, with $26,089.75 across the displayed ten months and $31,461.50 across ten products | **PASS**. Same aggregates and native charts, with text tables |
+| `show_order_form` | **PASS** for rendering. Customer, date, product, quantity and review controls are visible | **PASS** for rendering. The form and controls are visible |
+| `describe_schema` | **PASS**. The text lists five sales tables and their relationships | **PASS**. Five tables and relationships are shown |
+| `compare_designs` | **PASS** for tool execution and the two reported totals. **FAIL** for the text comparison, which gives $586.40 as the difference between totals of $30,865.10 and $31,461.50. The arithmetic difference is $596.40 | **PASS**. Same totals and the correct $596.40 difference |
+| `list_my_companies`, `get_company_settings` | **PASS** for membership and settings reads. Active role was `member` | **PASS** for membership and settings reads. Active role was `member` |
+| `list_recent_events`, `view_draft` | **PASS** for the empty states. No recorded events or active draft | **PASS** for the same empty states |
+| `search_sales_policy` | **PASS** for execution and a safe no-match response. **UNVERIFIED** for a positive source citation | **PASS** for execution and a safe no-match response. **UNVERIFIED** for a positive source citation |
+
+**Revenue correction verified separately.** A read-only PostgreSQL transaction used the restricted staging connector and the seeded shared tenant's transaction-local RLS context. It returned $30,865.10 across 45 flat orders and $31,461.50 across 46 normalized orders. The $596.40 difference consists of $206.40 from `ORD-019`, $380.00 from `ORD-023`, and $10.00 from the normalized-only `ORD-S18-STAGING-A` fixture. The $586.40 figure in Claude's original screenshot accounts for the first two orders. The original screenshot and **FAIL** for its explanation are preserved.
+
+**UNVERIFIED** in the manual captures: the remaining 18 tool cases, task-status widget, widget-control follow-ups (pagination, table toggle and confirmed demo submission), populated event and draft results, and actual member-write refusal. Both clients showed readable text beside the widgets. Text fallback with the widget unavailable is **UNVERIFIED**. The browser captures show tenant A's row only. Cross-tenant browser checks remain **UNVERIFIED**. The separate GitHub staging gate already passed isolation across both shared fixtures and the enterprise fixture. [Verified staging CI](https://github.com/MOID-UDDIN/learn-mcp/actions/runs/48995539281/job/150775710212)
+
+### Additional live staging checks
+
+Ran all 18 remaining cases through the deployed staging MCP protocol using a disposable personal company for writes and a seeded company token for reads and negative controls. These outcomes verify the server contract. The prior screenshots remain the evidence for actual widget rendering in Claude and ChatGPT.
+
+| Check | Live staging result |
+| --- | --- |
+| `list_company_members`, `update_company_settings`, `update_company_playbook` | **PASS**. The fixture owner listed both roles and updated its own settings and playbook. The seeded member received HTTP 403 on member listing and settings changes |
+| `create_order`, `add_to_draft`, `clear_draft`, `submit_draft` | **PASS**. Declining created no order. Confirming created a $7.50 synthetic order. The draft was tenant-scoped, cleared after confirmation, and submitted under its expected order ID |
+| `answer_business_question`, `find_products`, `add_policy_document` | **PASS**. Read revenue and ranked products and verified a citation for a synthetic policy passage |
+| `bulk_import_orders`, `get_import_status` | **PASS**. One synthetic row completed, with zero failures. The other tenant could not read the import |
+| `generate_sales_report`, `start_sales_report`, `get_report_status`, `approve_report` | **PASS**. Verified the native Tasks handle through completion, the non-Tasks fallback, the plain-text run ID, published result, and admin-only approval |
+| `remove_member` | **PASS**. Removed only the temporary membership in the disposable company and verified the seeded member binding stayed intact |
+| `invite_member` | **FAIL on the deployed version**. The confirmed call returned a D1 error. Staging requires a non-null `invitation.createdAt`, which the deployed insert omits. The local Workers regression passed with the timestamp fix. CI deployment and a fresh live confirmation are pending |
+
+**PASS** for server-side widget support. The Task Status app resource loaded from staging and its report changed from awaiting approval to published. A client without Tasks received the start-and-status alternative. Text-only order pagination returned a different order on page two, and the first page's text contained the same order ID as its structured result. The customer-grouped chart response returned two rows totaling $17,267.90, and its text matched the structured total. The authenticated ChatGPT connector returned zero orders for fixtures B and C. The reciprocal direct staging reads also returned zero rows.
+
+**FAIL** for standalone order-form text instructions on the deployed version. The staging text reported catalog counts while the structured result carried the IDs. The local Step 18 fix passed the focused fallback and isolation regression. It adds ordering instructions and IDs for the active tenant's catalog. Live recheck awaits CI deployment.
+
+### Follow-up in the authenticated Chrome profile
+
+| Check | Claude web | ChatGPT |
+| --- | --- | --- |
+| Orders pagination | **PASS**. After learner approval, the native widget showed `ORD-001` and `ORD-002`. Clicking **Next page** showed page 2 starting at `ORD-003`, with 25 rows | **PASS**. Clicking **Next page** replaced `ORD-001` and `ORD-002` with page 2 beginning at `ORD-003`. The widget used its default limit of 25 for the callback |
+| Chart grouping and table control | **PASS**. The native Month chart showed $26,089.75. **Product** switched to $31,461.50 across ten products. **Table view** showed the product names and revenue, including $11,130.00 in the first row | **PASS**. **Product** showed $31,461.50 across ten products. **Table view** displayed Product and Revenue columns and the same $11,130.00 first row |
+| Task Status widget | **PASS**. After learner approval, the native Sales report widget for the existing run showed **Wait for manager approval**, and the response text showed `awaiting_approval`. The report was left unpublished | **PASS**. The native Sales report widget showed **Wait for manager approval**. The accompanying text showed `awaiting_approval`. The synthetic report stayed unpublished |
+| Order form controls | **PASS** for selecting one synthetic $10.00 item and clicking **Review Order**. The widget displayed its `CREATE` field and **Confirm Order** button. The learner confirmation and receipt are **UNVERIFIED** | **PASS** for adding and removing a line. The estimate changed from $45.00 to $90.00 and back. **FAIL** for review on the deployed version. ChatGPT wrapped the server's two-call challenge in a host error and the widget stayed at **Review Order**. No order was confirmed in ChatGPT. Browser recheck awaits deployment of the widget fix |
+| Browser tenant isolation | **PASS** for the tenant A identity. Three customer-filtered `list_orders` calls showed one $10.00 order for A and zero rows for B and C. The separate CI confirms that B and C have their own rows | Previously **PASS** for the B and C negative reads with the connected staging fixture |
+| Invitation timestamp and standalone order-form fallback fixes | **UNVERIFIED live** until the learner pushes the fixes and staging CI deploys them | **UNVERIFIED live** for the same release dependency |
+
+The first Claude request ran with the per-chat connector disabled. The retry after learner approval produced the tool records and native widgets used for the results above. The other tools still require client-specific evidence where the representative captures and live protocol checks do not cover them. The existing screenshots and recordings were preserved.
+
+The [additional Claude Web staging screenshot](claude-staging-widget-controls.png), captured on 13 December 2026 at 16:21 PKT, shows OrdersTable page 2 with 25 rows beginning at `ORD-003`, the SalesChart product table with ten rows totaling $31,461.50, TaskStatus alongside the `awaiting_approval` text, and the OrderForm's $10.00 estimate and empty `CREATE` field. The three customer-filtered OrdersTable widgets independently show A = 1, B = 0 and C = 0 in tenant A's session. The existing A order is a seed record dated 12 December. **Order submission remains UNVERIFIED** because the 13 December review has no receipt. This capture supplements the original staging media.
+
+Visual review found no exposed credentials in the two PNGs, and neither contains textual or EXIF metadata. The learner’s original WebM and the earlier [partial Claude recording](claude-staging-partial.webm) were preserved. Both contain a video track and zero audio tracks. The screenshots show staging. Production screenshots and the separate narrated defence remain required by the submission checklist.
 
 | Prompt | Expected call and arguments | Expected result |
 | --- | --- | --- |
