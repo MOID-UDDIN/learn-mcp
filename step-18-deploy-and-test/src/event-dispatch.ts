@@ -1,7 +1,8 @@
 import { backgroundSpan, currentTraceparent, producerTrace } from "./telemetry";
 import { DurableObject, tracing } from "cloudflare:workers";
 import { z } from "zod";
-import { forTenant, forTenantContext, resolveTenantRouting, selectHyperdriveForTenant } from "./db";
+import { forTenant, forTenantContext, readTenantRouting, resolveTenantRouting, selectHyperdriveForTenant } from "./db";
+type TenantClient = Parameters<Parameters<typeof forTenant>[2]>[0];
 import { RecentEventsOutput } from "./events";
 import { tenantObjectName } from "./tenant";
 import { isAdminRole, verifyUserOrgMembership } from "./auth";
@@ -73,7 +74,7 @@ export class CompanyEvents extends DurableObject<Env> {
 
   async alarm() {
     const subscriptions = await this.ctx.storage.list<WebhookSubscription>({ prefix: "subscription:" });
-    if (subscriptions.size) await this.ctx.storage.setAlarm(Date.now() + 30_000);
+    if (subscriptions.size) await this.ctx.storage.setAlarm(Date.now() + 120_000);
     for (const subscription of subscriptions.values()) {
       try {
         await this.deliver(subscription);
@@ -91,16 +92,12 @@ export class CompanyEvents extends DurableObject<Env> {
       await this.unsubscribe(subscription, subscription.id);
       return;
     }
-    const route = await resolveTenantRouting(this.env.HYPERDRIVE, subscription.orgId);
-    const rows = await forTenantContext(this.env, { ...subscription, ...route }, async (client) => {
-      return (await client.query<{
-        sequence: string; eventId: string; name: string; timestamp: Date; data: unknown;
-      }>(
-        `SELECT sequence, event_id AS "eventId", name, occurred_at AS timestamp, data
-         FROM sales.event_outbox WHERE org_id = $1 AND name = $2 AND sequence > $3
-         ORDER BY sequence LIMIT 10`,
-        [subscription.orgId, subscription.name, subscription.sequence],
-      )).rows;
+    const rows = await forTenant(this.env.HYPERDRIVE, subscription.orgId, async (client) => {
+      const route = await readTenantRouting(client, subscription.orgId);
+      const hyperdrive = selectHyperdriveForTenant(this.env, route);
+      return hyperdrive === this.env.HYPERDRIVE
+        ? readSubscriptionEvents(client, subscription)
+        : forTenant(hyperdrive, subscription.orgId, (dedicated) => readSubscriptionEvents(dedicated, subscription));
     });
     for (const row of rows) {
       const current = await this.ctx.storage.get<WebhookSubscription>(key);
@@ -144,6 +141,27 @@ export class CompanyEvents extends DurableObject<Env> {
   }
 }
 
+async function readSubscriptionEvents(client: TenantClient, subscription: WebhookSubscription) {
+  return (await client.query<{
+    sequence: string; eventId: string; name: string; timestamp: Date; data: unknown;
+  }>(
+    `SELECT sequence, event_id AS "eventId", name, occurred_at AS timestamp, data
+     FROM sales.event_outbox WHERE org_id = $1 AND name = $2 AND sequence > $3
+     ORDER BY sequence LIMIT 10`,
+    [subscription.orgId, subscription.name, subscription.sequence],
+  )).rows;
+}
+
+async function readPendingEvents(client: TenantClient, orgId: string) {
+  const { rows } = await client.query<DispatchMessage>(
+    `SELECT org_id AS "orgId", user_id AS "userId", request_id AS "requestId", event_id AS "eventId"
+     FROM sales.event_outbox WHERE org_id = $1 AND dispatched_at IS NULL
+     ORDER BY sequence LIMIT 50`,
+    [orgId],
+  );
+  return rows;
+}
+
 export async function schedulePendingEvents(env: Env) {
   // Log this service identity at the start of every run so the audit trail shows
   // who initiated the work — no person is behind a cron, so the actor is explicit.
@@ -156,16 +174,12 @@ export async function schedulePendingEvents(env: Env) {
   const companies = await env.AUTH_DB.prepare("SELECT id FROM organization").all<{ id: string }>();
   for (const company of companies.results) {
     try {
-      const route = await resolveTenantRouting(env.HYPERDRIVE, company.id, "event-dispatch");
-      const hyperdrive = selectHyperdriveForTenant(env, route);
-      const pending = await forTenant(hyperdrive, company.id, async (client) => {
-        const { rows } = await client.query<DispatchMessage>(
-          `SELECT org_id AS "orgId", user_id AS "userId", request_id AS "requestId", event_id AS "eventId"
-           FROM sales.event_outbox WHERE org_id = $1 AND dispatched_at IS NULL
-           ORDER BY sequence LIMIT 50`,
-          [company.id],
-        );
-        return rows;
+      const pending = await forTenant(env.HYPERDRIVE, company.id, async (client) => {
+        const route = await readTenantRouting(client, company.id);
+        const hyperdrive = selectHyperdriveForTenant(env, route);
+        return hyperdrive === env.HYPERDRIVE
+          ? readPendingEvents(client, company.id)
+          : forTenant(hyperdrive, company.id, (dedicated) => readPendingEvents(dedicated, company.id), "event-dispatch");
       }, "event-dispatch");
       if (pending.length) {
         await tracing.enterSpan("queue.events.send", () => {

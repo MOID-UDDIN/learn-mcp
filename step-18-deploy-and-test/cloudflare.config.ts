@@ -102,7 +102,7 @@ export default defineConfig(({ mode, isPreview }) => {
         CONFIRMATION_SECRET: bindings.secret(),
       },
       triggers: [
-        triggers.scheduled({ schedule: "*/2 * * * *" }),
+        triggers.scheduled({ schedule: target === "staging" ? "7,37 * * * *" : "*/2 * * * *" }),
         triggers.queue({ name: imports, maxBatchSize: 10, maxBatchTimeout: 5, maxRetries: 3, deadLetterQueue: `${imports}-dlq` }),
         triggers.queue({ name: `${imports}-dlq`, maxBatchSize: 10, maxBatchTimeout: 5, maxRetries: 1 }),
         triggers.queue({ name: events, maxBatchSize: 10, maxRetries: 3, deadLetterQueue: `${events}-dlq` }),

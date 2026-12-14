@@ -146,25 +146,27 @@ export async function resolveTenantRouting(
   orgId: string,
   authority?: "event-dispatch",
 ): Promise<TenantRouting> {
-  return forTenant(sharedHyperdrive, orgId, async (client) => {
-    const res = await client.query<{
-      tier: string;
-      database_binding_name: string;
-    }>(
-      "SELECT tier, database_binding_name FROM sales.tenants WHERE org_id = $1",
-      [orgId],
-    );
-    if (res.rows.length === 0) {
-      return { tier: "shared", databaseBindingName: "HYPERDRIVE" };
-    }
-    const row = res.rows[0];
-    const tier: TenantTier = row.tier === "enterprise" ? "enterprise" : "shared";
-    const databaseBindingName: "HYPERDRIVE" | "HYPERDRIVE_ENTERPRISE" =
-      row.database_binding_name === "HYPERDRIVE_ENTERPRISE"
-        ? "HYPERDRIVE_ENTERPRISE"
-        : "HYPERDRIVE";
-    return { tier, databaseBindingName };
-  }, authority);
+  return forTenant(sharedHyperdrive, orgId, (client) => readTenantRouting(client, orgId), authority);
+}
+
+export async function readTenantRouting(client: Client, orgId: string): Promise<TenantRouting> {
+  const res = await client.query<{
+    tier: string;
+    database_binding_name: string;
+  }>(
+    "SELECT tier, database_binding_name FROM sales.tenants WHERE org_id = $1",
+    [orgId],
+  );
+  if (res.rows.length === 0) {
+    return { tier: "shared", databaseBindingName: "HYPERDRIVE" };
+  }
+  const row = res.rows[0];
+  const tier: TenantTier = row.tier === "enterprise" ? "enterprise" : "shared";
+  const databaseBindingName: "HYPERDRIVE" | "HYPERDRIVE_ENTERPRISE" =
+    row.database_binding_name === "HYPERDRIVE_ENTERPRISE"
+      ? "HYPERDRIVE_ENTERPRISE"
+      : "HYPERDRIVE";
+  return { tier, databaseBindingName };
 }
 
 export function selectHyperdriveForTenant(

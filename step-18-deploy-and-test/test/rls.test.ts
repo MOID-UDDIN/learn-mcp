@@ -31,6 +31,8 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { env } from "cloudflare:workers";
 import { Client } from "pg";
 import { forTenant, resolveTenantRouting } from "../src/db";
+import { consumeEvents, schedulePendingEvents } from "../src/event-dispatch";
+import { recordOrderEvents } from "../src/events";
 import {
   ensureVitestD1Schema,
   provisionOAuthAccessToken,
@@ -517,6 +519,113 @@ describe("seed idempotency", () => {
       expect(afterCount).toBe(beforeCount);
     } finally {
       await c.end().catch(() => {});
+    }
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 10. Event outbox queue-failure recovery & duplicate-event prevention
+// ---------------------------------------------------------------------------
+
+describe("event outbox recovery and deduplication", () => {
+  it("recovers undispatched outbox events after queue failure and deduplicates repeats", async () => {
+    const { orgId, userId } = await provisionOAuthAccessToken({ name: "Outbox Recovery User" });
+    const url = getTestOwnerUrl();
+    const owner = new Client({ connectionString: url, connectionTimeoutMillis: 15_000, statement_timeout: 30_000 });
+    owner.on("error", () => {});
+    await owner.connect();
+
+    const batches: unknown[] = [];
+    const originalSendBatch = env.EVENTS_QUEUE.sendBatch.bind(env.EVENTS_QUEUE);
+    let failFirstSend = true;
+    (env.EVENTS_QUEUE as unknown as { sendBatch: (msgs: Array<{ body: unknown }>) => Promise<void> }).sendBatch =
+      async (msgs) => {
+        if (failFirstSend) {
+          failFirstSend = false;
+          throw new Error("Simulated queue outage");
+        }
+        batches.push(...msgs.map((m) => m.body));
+      };
+
+    try {
+      await owner.query("BEGIN");
+      await insertOrgData(owner, orgId, "outbox_rec");
+      await owner.query(
+        `INSERT INTO sales.company_settings (org_id, sales_threshold) VALUES ($1, 5.00)
+         ON CONFLICT (org_id) DO UPDATE SET sales_threshold = 5.00`,
+        [orgId],
+      );
+      await owner.query("COMMIT");
+
+      const events = await forTenant(env.HYPERDRIVE, orgId, (client) =>
+        recordOrderEvents(client, { orgId, userId }, {
+          orderId: "ORDER_outbox_rec",
+          orderDate: "2025-01-01",
+          customerName: "Customer outbox_rec",
+        }),
+      );
+      expect(events).toHaveLength(2);
+      const [envelope] = events;
+
+      // Duplicate call for the same month/threshold must be deduplicated by ON CONFLICT DO NOTHING
+      const duplicateEvents = await forTenant(env.HYPERDRIVE, orgId, (client) =>
+        recordOrderEvents(client, { orgId, userId }, {
+          orderId: "ORDER_outbox_rec",
+          orderDate: "2025-01-01",
+          customerName: "Customer outbox_rec",
+        }),
+      );
+      expect(duplicateEvents).toHaveLength(0);
+
+      // 1st sweep fails queue send — outbox row remains undispatched
+      await schedulePendingEvents(env);
+      const afterFailure = await owner.query<{ dispatched_at: Date | null }>(
+        "SELECT dispatched_at FROM sales.event_outbox WHERE org_id = $1 AND event_id = $2",
+        [orgId, envelope.eventId],
+      );
+      expect(afterFailure.rows[0]?.dispatched_at).toBeNull();
+
+      // 2nd sweep succeeds and enqueues the pending event
+      await schedulePendingEvents(env);
+      const enqueued = batches.find(
+        (b): b is { orgId: string; userId: string; requestId: string; eventId: string } =>
+          typeof b === "object" && b !== null && "eventId" in b && (b as { eventId: string }).eventId === envelope.eventId,
+      );
+      expect(enqueued).toBeDefined();
+
+      // Consume twice (at-least-once delivery) — second delivery is ignored once dispatched_at is set
+      let acks = 0;
+      let retries = 0;
+      const makeBatch = () => ({
+        queue: "learn-mcp-step-18-staging-events",
+        messages: [{
+          id: "msg-1",
+          timestamp: new Date(),
+          body: enqueued,
+          attempts: 1,
+          ack: () => { acks++; },
+          retry: () => { retries++; },
+        }],
+        ackAll: () => {},
+        retryAll: () => {},
+      }) as unknown as MessageBatch<unknown>;
+
+      await consumeEvents(env, makeBatch());
+      await consumeEvents(env, makeBatch());
+      expect(retries).toBe(0);
+      expect(acks).toBe(2);
+
+      const afterDispatch = await owner.query<{ dispatched_at: Date | null }>(
+        "SELECT dispatched_at FROM sales.event_outbox WHERE org_id = $1 AND event_id = $2",
+        [orgId, envelope.eventId],
+      );
+      expect(afterDispatch.rows[0]?.dispatched_at).not.toBeNull();
+    } finally {
+      (env.EVENTS_QUEUE as unknown as { sendBatch: typeof originalSendBatch }).sendBatch = originalSendBatch;
+      await owner.query("DELETE FROM sales.event_outbox WHERE org_id = $1", [orgId]);
+      await owner.query("DELETE FROM sales.company_settings WHERE org_id = $1", [orgId]);
+      await cleanupOrg(owner, orgId);
+      await owner.end().catch(() => {});
     }
   });
 });

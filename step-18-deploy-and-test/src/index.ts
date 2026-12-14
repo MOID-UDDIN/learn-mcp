@@ -508,7 +508,8 @@ async function createOrderInNeon(
     quantity,
   }));
 
-  return forTenantContext(env, liveAuth, async (c) => {
+  let events: Awaited<ReturnType<typeof recordOrderEvents>> = [];
+  const order = await forTenantContext(env, liveAuth, async (c) => {
     await c.query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", [liveAuth.orgId]);
     // Idempotency check: if an explicit order_id was provided (e.g. from submit_draft),
     // return the existing order if it was already saved on a prior attempt.
@@ -614,7 +615,7 @@ async function createOrderInNeon(
     }
 
     const total = lineItems.reduce((s, i) => s + Number(i.line_total), 0).toFixed(2);
-    await recordOrderEvents(c, liveAuth, {
+    events = await recordOrderEvents(c, liveAuth, {
       orderId: newOrderId,
       orderDate: order_date,
       customerName: customerRow.rows[0]!.name,
@@ -629,6 +630,15 @@ async function createOrderInNeon(
       items: lineItems,
     };
   });
+  if (events.length && new URL(env.BETTER_AUTH_URL).hostname.startsWith("learn-mcp-step-18-staging.")) {
+    try {
+      await env.EVENTS_QUEUE.sendBatch(events.map((body) => ({ body })));
+    } catch {
+      // The committed outbox is the durable fallback if this send fails.
+      console.warn("Order event dispatch deferred to the outbox sweep");
+    }
+  }
+  return order;
 }
 
 function insufficientScopeMeta(requiredScope: string) {

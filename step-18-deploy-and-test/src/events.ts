@@ -29,10 +29,10 @@ export async function recordOrderEvents(
   client: Client,
   auth: TenantContext,
   order: { orderId: string; orderDate: string; customerName: string },
-): Promise<void> {
+) {
   const { orgId, userId, requestId } = createTenantEnvelope(auth);
   const parameters = [orgId, userId, requestId, order.orderId, order.orderDate, order.customerName];
-  await client.query(
+  const { rows } = await client.query<{ eventId: string }>(
     `WITH monthly_sales AS (
        SELECT coalesce(sum(i.quantity * i.unit_price), 0) AS total,
               coalesce(sum(i.quantity * i.unit_price) FILTER (WHERE o.order_id = $4), 0) AS order_total
@@ -55,9 +55,11 @@ export async function recordOrderEvents(
                           'threshold', threshold::text)
      FROM totals
      WHERE threshold > 0 AND total >= threshold AND total - order_total < threshold
-     ON CONFLICT (org_id, name, dedup_key) DO NOTHING`,
+     ON CONFLICT (org_id, name, dedup_key) DO NOTHING
+    RETURNING event_id AS "eventId"`,
     parameters,
   );
+  return rows.map(({ eventId }) => ({ orgId, userId, requestId, eventId }));
 }
 
 export async function readRecentEvents(client: Client, orgId: string, limit: number) {
