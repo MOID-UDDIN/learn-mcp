@@ -1,0 +1,6 @@
+# Copy to .dev.vars. Generate distinct random secrets for Step 19.
+BETTER_AUTH_SECRET=replace-with-random-secret
+CONFIRMATION_SECRET=replace-with-a-different-random-secret
+CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE=postgres://stockroom_connector:replace-me@127.0.0.1:55419/stockroom_shared
+CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE_ENTERPRISE=postgres://stockroom_connector:replace-me@127.0.0.1:55420/stockroom_enterprise
+USE_TEST_EMBEDDER=1
