@@ -557,8 +557,16 @@ describe("event outbox recovery and deduplication", () => {
       );
       await owner.query("COMMIT");
 
+      const eventAuth = {
+        orgId,
+        userId,
+        role: "owner" as const,
+        tier: "shared" as const,
+        databaseBindingName: "HYPERDRIVE" as const,
+        scopes: new Set(["sales:write"]),
+      };
       const events = await forTenant(env.HYPERDRIVE, orgId, (client) =>
-        recordOrderEvents(client, { orgId, userId }, {
+        recordOrderEvents(client, eventAuth, {
           orderId: "ORDER_outbox_rec",
           orderDate: "2025-01-01",
           customerName: "Customer outbox_rec",
@@ -569,7 +577,7 @@ describe("event outbox recovery and deduplication", () => {
 
       // Duplicate call for the same month/threshold must be deduplicated by ON CONFLICT DO NOTHING
       const duplicateEvents = await forTenant(env.HYPERDRIVE, orgId, (client) =>
-        recordOrderEvents(client, { orgId, userId }, {
+        recordOrderEvents(client, eventAuth, {
           orderId: "ORDER_outbox_rec",
           orderDate: "2025-01-01",
           customerName: "Customer outbox_rec",
