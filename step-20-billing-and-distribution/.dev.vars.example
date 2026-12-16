@@ -1,0 +1,11 @@
+# Copy to .dev.vars. Generate distinct random secrets for Step 20.
+BETTER_AUTH_SECRET=replace-with-random-secret
+CONFIRMATION_SECRET=replace-with-a-different-random-secret
+STRIPE_SECRET_KEY=sk_test_replace_me
+STRIPE_WEBHOOK_SECRET=whsec_replace_me
+STRIPE_PRICE_PRO=price_test_pro_replace_me
+STRIPE_PRICE_TEAM=price_test_team_replace_me
+CHATGPT_LISTING_MODE=false
+CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE=postgres://stockroom_connector:replace-me@127.0.0.1:55419/stockroom_shared
+CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE_ENTERPRISE=postgres://stockroom_connector:replace-me@127.0.0.1:55420/stockroom_enterprise
+USE_TEST_EMBEDDER=1

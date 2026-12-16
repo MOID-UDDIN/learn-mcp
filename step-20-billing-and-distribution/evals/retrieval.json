@@ -1,0 +1,89 @@
+{
+  "description": "Twelve-question retrieval evaluation: 6 per company (5 policy-answered + 1 off-topic abstain).",
+  "questions": [
+    {
+      "id": "q1-demo-discount-existing",
+      "orgId": "org_demo_stockroom",
+      "tier": "shared",
+      "question": "Can I give a 15% discount to an existing wholesale customer?",
+      "expected": { "document": "discounts.md", "line": 1 }
+    },
+    {
+      "id": "q2-demo-discount-new",
+      "orgId": "org_demo_stockroom",
+      "tier": "shared",
+      "question": "What discount can a first-time buyer get on their initial order?",
+      "expected": { "document": "discounts.md", "line": 2 }
+    },
+    {
+      "id": "q3-demo-returns-opened",
+      "orgId": "org_demo_stockroom",
+      "tier": "shared",
+      "question": "What is our returns rule for opened perishable food items?",
+      "expected": { "document": "returns.md", "line": 2 }
+    },
+    {
+      "id": "q4-demo-returns-damaged",
+      "orgId": "org_demo_stockroom",
+      "tier": "shared",
+      "question": "How soon must a customer send photo proof for shipment damage?",
+      "expected": { "document": "returns.md", "line": 3 }
+    },
+    {
+      "id": "q5-demo-credit-terms",
+      "orgId": "org_demo_stockroom",
+      "tier": "shared",
+      "question": "What are our Net payment terms and credit limit for wholesale buyers?",
+      "expected": { "document": "credit.md", "line": 1 }
+    },
+    {
+      "id": "q6-demo-abstain",
+      "orgId": "org_demo_stockroom",
+      "tier": "shared",
+      "question": "What is our company dress code and parental leave policy?",
+      "expected": "abstain"
+    },
+    {
+      "id": "q7-atlas-discount-limit",
+      "orgId": "org_atlas_coldchain",
+      "tier": "enterprise",
+      "question": "What is the maximum discount a rep can approve on standard orders?",
+      "expected": { "document": "discounts.md", "line": 1 }
+    },
+    {
+      "id": "q8-atlas-discount-new",
+      "orgId": "org_atlas_coldchain",
+      "tier": "enterprise",
+      "question": "Do new customers get an introductory discount on cold-chain items?",
+      "expected": { "document": "discounts.md", "line": 2 }
+    },
+    {
+      "id": "q9-atlas-returns-cold",
+      "orgId": "org_atlas_coldchain",
+      "tier": "enterprise",
+      "question": "Can refrigerated products be returned after leaving the dock?",
+      "expected": { "document": "returns.md", "line": 1 }
+    },
+    {
+      "id": "q10-atlas-returns-dry",
+      "orgId": "org_atlas_coldchain",
+      "tier": "enterprise",
+      "question": "Is there a restocking fee for returning sealed dry packaging?",
+      "expected": { "document": "returns.md", "line": 2 }
+    },
+    {
+      "id": "q11-atlas-credit-overdue",
+      "orgId": "org_atlas_coldchain",
+      "tier": "enterprise",
+      "question": "What happens when an invoice is more than 7 days past due?",
+      "expected": { "document": "credit.md", "line": 2 }
+    },
+    {
+      "id": "q12-atlas-abstain",
+      "orgId": "org_atlas_coldchain",
+      "tier": "enterprise",
+      "question": "How do employees book flights and hotel expenses for conferences?",
+      "expected": "abstain"
+    }
+  ]
+}
