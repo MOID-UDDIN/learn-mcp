@@ -1,0 +1,10 @@
+# Copy to .dev.vars. Generate distinct random secrets for Step 21.
+BETTER_AUTH_SECRET=replace-with-random-secret
+CONFIRMATION_SECRET=replace-with-a-different-random-secret
+CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE=postgres://stockroom_connector:replace-me@127.0.0.1:55423/stockroom_inventory
+
+# Evaluation runner (npm run evals -- --choice|--live). Paid API calls: approve before running.
+ANTHROPIC_API_KEY=replace-with-your-anthropic-key
+EVAL_MODEL=claude-sonnet-4-5
+EVAL_MCP_URL=https://learn-mcp-step-21.your-subdomain.workers.dev/mcp
+EVAL_MCP_TOKEN=replace-with-a-mcp-access-token

@@ -1,0 +1,31 @@
+{
+  "product": "Stockroom Inventory",
+  "version": "1.0.0",
+  "prompts": [
+    { "id": 1, "role": "staff", "prompt": "Show me all products currently in stock.", "expectedTool": "list_stock", "expectedScreen": "ui://stockroom/stock-table.html" },
+    { "id": 2, "role": "staff", "prompt": "Which SKUs are running low and need reordering?", "expectedTool": "list_stock", "expectedScreen": "ui://stockroom/stock-table.html" },
+    { "id": 3, "role": "staff", "prompt": "Search our inventory for stainless bolts.", "expectedTool": "list_stock", "expectedScreen": "ui://stockroom/stock-table.html" },
+    { "id": 4, "role": "staff", "prompt": "Filter stock to only Packaging items.", "expectedTool": "list_stock", "expectedScreen": "ui://stockroom/stock-table.html" },
+    { "id": 5, "role": "staff", "prompt": "Who are our current suppliers and what are their lead times?", "expectedTool": "list_suppliers", "expectedScreen": null },
+    { "id": 6, "role": "staff", "prompt": "We just sold 4 boxes of M8 Stainless Hex Bolts. Update the stock.", "expectedTool": "adjust_stock", "expectedScreen": null },
+    { "id": 7, "role": "staff", "prompt": "Record a customer return of 2 shelf brackets.", "expectedTool": "adjust_stock", "expectedScreen": null },
+    { "id": 8, "role": "staff", "prompt": "Open the reorder form so I can place a purchase order.", "expectedTool": "show_reorder_form", "expectedScreen": "ui://stockroom/reorder-form.html" },
+    { "id": 9, "role": "staff", "prompt": "Start a purchase order draft for Pacific Fasteners with 20 boxes of M8 bolts.", "expectedTool": "add_to_po_draft", "expectedScreen": null },
+    { "id": 10, "role": "staff", "prompt": "Add 10 shelf brackets to my current PO draft.", "expectedTool": "add_to_po_draft", "expectedScreen": null },
+    { "id": 11, "role": "staff", "prompt": "What is in my purchase order draft right now?", "expectedTool": "view_po_draft", "expectedScreen": null },
+    { "id": 12, "role": "staff", "prompt": "Submit my active purchase order draft.", "expectedTool": "submit_po_draft", "expectedScreen": "ui://stockroom/po-card.html" },
+    { "id": 13, "role": "staff", "prompt": "Discard my current PO draft.", "expectedTool": "clear_po_draft", "expectedScreen": null },
+    { "id": 14, "role": "staff", "prompt": "Show me all open submitted purchase orders.", "expectedTool": "list_purchase_orders", "expectedScreen": null },
+    { "id": 15, "role": "staff", "prompt": "Pull up purchase order po_sr_1002.", "expectedTool": "get_purchase_order", "expectedScreen": "ui://stockroom/po-card.html" },
+    { "id": 16, "role": "staff", "prompt": "Place a new purchase order for 15 medium shipping cartons from Apex Packaging.", "expectedTool": "create_purchase_order", "expectedScreen": "ui://stockroom/po-card.html" },
+    { "id": 17, "role": "staff", "prompt": "What are our company's reorder rules and approval limits?", "expectedTool": "get_reorder_playbook", "expectedScreen": null },
+    { "id": 18, "role": "staff", "prompt": "Run our weekly reorder review.", "expectedTool": "list_stock", "expectedScreen": "ui://stockroom/stock-table.html" },
+    { "id": 19, "role": "manager", "prompt": "Show me the inventory KPI dashboard.", "expectedTool": "show_inventory_dashboard", "expectedScreen": "ui://stockroom/inventory-dashboard.html" },
+    { "id": 20, "role": "manager", "prompt": "How much total inventory value do we have on hand and how much is in open POs?", "expectedTool": "show_inventory_dashboard", "expectedScreen": "ui://stockroom/inventory-dashboard.html" },
+    { "id": 21, "role": "manager", "prompt": "Mark purchase order po_sr_1002 as received and update stock.", "expectedTool": "receive_purchase_order", "expectedScreen": "ui://stockroom/po-card.html" },
+    { "id": 22, "role": "manager", "prompt": "Cancel purchase order po_sr_1002.", "expectedTool": "cancel_purchase_order", "expectedScreen": "ui://stockroom/po-card.html" },
+    { "id": 23, "role": "manager", "prompt": "Update our company reorder playbook so manager approval is required above $750.", "expectedTool": "update_company_playbook", "expectedScreen": null },
+    { "id": 24, "role": "manager", "prompt": "List all team members in our company.", "expectedTool": "list_company_members", "expectedScreen": null },
+    { "id": 25, "role": "manager", "prompt": "Invite alex@stockroom.example as a staff member.", "expectedTool": "invite_member", "expectedScreen": null }
+  ]
+}

@@ -1,0 +1,10 @@
+{
+  "staging": {
+    "d1": "6f3cb4e1-2eb2-4470-9b6d-58990d38ca4d",
+    "hyperdrive": "a9445d6c760a424c89e92fd96ecfa9de"
+  },
+  "production": {
+    "d1": "e3251cd9-ebfd-412d-93d9-70884e7d8c14",
+    "hyperdrive": "e0593726e86c4e3d87e1283cb4026690"
+  }
+}

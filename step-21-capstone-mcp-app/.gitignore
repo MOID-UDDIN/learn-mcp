@@ -1,0 +1,16 @@
+/src/widgets/generated/
+
+# Local run logs from verification passes
+*.log
+run*.txt
+mig.txt
+seed.txt
+
+# Remote provisioning artefacts (contain credentials; never commit)
+.env.step21.remote
+secrets.*.json
+neon-*.txt
+hd-*.txt
+d1-*.txt
+deploy-*.txt
+.tmp-*

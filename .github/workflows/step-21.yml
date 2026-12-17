@@ -1,0 +1,81 @@
+# Step 21 CI for Stockroom Inventory.
+#
+# Copied into a fork's .github/workflows/step-21.yml (see ci/README.md) it
+# runs, on push and on demand: typecheck, widget build, unit tests, eval-set
+# validation, SQL tenant-filter and architecture boundary checks, and the full
+# integration suite (tools, tenancy isolation, RLS, security, skills, widgets,
+# user-state) against a disposable job-service Postgres 16 bound to
+# 127.0.0.1:55423. It performs no deploy, contacts no Cloudflare or Neon
+# account, and makes no paid API calls.
+name: Step 21 CI
+
+on:
+  push:
+    paths:
+      - "step-21-capstone-mcp-app/**"
+  workflow_dispatch:
+
+defaults:
+  run:
+    working-directory: step-21-capstone-mcp-app
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: step-21-capstone-mcp-app/package-lock.json
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run build:widgets
+      - run: npm run test:unit
+      - run: npm run check:architecture
+      - run: npm run evals -- --validate
+      - run: node scripts/check-query-org-filters.mjs
+
+  integration:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: step21-ci-only
+        ports:
+          - 127.0.0.1:55423:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    env:
+      CI_DB: postgres
+      CI_PG_PASSWORD: step21-ci-only
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: step-21-capstone-mcp-app/package-lock.json
+      - run: npm ci
+      - name: Write ephemeral local env files
+        run: |
+          base="127.0.0.1:55423"
+          owner="postgres://postgres:${CI_PG_PASSWORD}@${base}/${CI_DB}"
+          connector_pw="$(node -e "console.log(require('crypto').randomBytes(18).toString('hex'))")"
+          owner_pw="$(node -e "console.log(require('crypto').randomBytes(18).toString('hex'))")"
+          connector="postgres://stockroom_connector:${connector_pw}@${base}/${CI_DB}"
+          owner_role="postgres://stockroom_owner:${owner_pw}@${base}/${CI_DB}"
+          printf 'TEST_DATABASE_URL=%s\nTEST_OWNER_DATABASE_URL=%s\nDEV_OWNER_DATABASE_URL=%s\nCONNECTOR_PASSWORD=%s\nOWNER_PASSWORD=%s\n' \
+            "$owner_role" "$owner_role" "$owner" "$connector_pw" "$owner_pw" > .env.neon
+          printf 'BETTER_AUTH_SECRET=%s\nCONFIRMATION_SECRET=%s\nCLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE=%s\n' \
+            "$(node -e "console.log(require('crypto').randomBytes(32).toString('hex'))")" \
+            "$(node -e "console.log(require('crypto').randomBytes(32).toString('hex'))")" \
+            "$connector" > .dev.vars
+      - run: npm run db:migrate
+      - run: npm run db:seed
+      - run: npm test

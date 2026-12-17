@@ -1,0 +1,47 @@
+{
+  "name": "learn-mcp-step-21",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "npm run build:widgets && cf dev --mode dev",
+    "build:widgets": "node scripts/build-widgets.mjs",
+    "test": "node scripts/test-regression.mjs",
+    "test:unit": "vitest run --config vitest.unit.config.ts",
+    "deploy": "npm run build:widgets && cf deploy --mode production",
+    "deploy:staging": "npm run build:widgets && cf deploy --mode staging",
+    "deploy:production": "npm run build:widgets && cf deploy --mode production",
+    "typecheck": "cf workers types --mode dev && tsc",
+    "db:local-setup": "node scripts/local-db-setup.mjs",
+    "db:migrate": "node db/migrate.js",
+    "db:seed": "node db/seed.js",
+    "check:architecture": "bash scripts/check-architecture.sh",
+    "check:release": "node scripts/check-release-resources.mjs",
+    "evals": "node --env-file-if-exists=.dev.vars scripts/evals.mjs"
+  },
+  "dependencies": {
+    "@better-auth/cimd": "^1.7.29",
+    "@better-auth/mcp": "^1.7.29",
+    "@modelcontextprotocol/ext-apps": "^2.0.4",
+    "@modelcontextprotocol/server": "2.4.0",
+    "agents": "0.34.1",
+    "better-auth": "^1.7.29",
+    "pg": "^8.14.1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@cloudflare/vite-plugin": "^2.0.0",
+    "@cloudflare/vitest-plugin": "1.11.0",
+    "@types/node": "^24.0.0",
+    "@types/pg": "^8.11.14",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "cf": "1.1.0",
+    "esbuild": "^0.28.2",
+    "typescript": "7.0.2",
+    "vite": "^8.0.0",
+    "vitest": "5.1.2"
+  }
+}
