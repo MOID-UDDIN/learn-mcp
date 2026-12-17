@@ -1,6 +1,6 @@
 # Step 21 release and rollback procedure — Stockroom Inventory
 
-**Status:** local verification, integration tests and the release scaffolding are complete. Nothing is deployed and no remote resource exists yet: every remote step below runs only after you explicitly approve it. `release-bindings.json` still holds empty placeholder IDs until the isolated staging/production resources are provisioned.
+**Status:** isolated staging and production resources are provisioned (`release-bindings.json` holds the live D1 and Hyperdrive IDs), and both the staging (`learn-mcp-step-21-staging`) and production (`learn-mcp-step-21`) Cloudflare Workers are deployed. Production demo tenants (`org_demo_stockroom` and `org_acme_retail`) and the Better Auth demo manager account are provisioned, the production MCP endpoint has been smoke-tested, and Claude and ChatGPT production testing has been completed. The release checklist, environment safeguards, and rollback procedure below remain applicable.
 
 ## Environments
 
